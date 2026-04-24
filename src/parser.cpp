@@ -828,9 +828,23 @@ fg::Expected<fg::Asset> fg::Parser::parse(internal::JsonObject& rootJson, Catego
 	// important information we need to validate the rest of the asset.
 	{
 		std::optional<std::string_view> version, minVersion;
+		// Captures an object's raw JSON for a verbatim round trip.
+		const auto readRawObject = [](std::string& out) {
+			return [&out](ondemand::value value) -> error_code {
+				ondemand::object object;
+				if (const auto error = value.get_object().get(object); error != SUCCESS) [[unlikely]]
+					return error;
+				std::string_view json;
+				if (const auto error = object.raw_json().get(json); error != SUCCESS) [[unlikely]]
+					return error;
+				out.assign(json);
+				return SUCCESS;
+			};
+		};
 		const auto readAsset = [&](ondemand::value assetInfo) -> error_code {
-			return assetInfo.get_object().for_each<"version", "minVersion", "copyright", "generator">(
-				version, minVersion, asset.assetInfo.copyright, asset.assetInfo.generator);
+			return assetInfo.get_object().for_each<"version", "minVersion", "copyright", "generator", "extras", "extensions">(
+				version, minVersion, asset.assetInfo.copyright, asset.assetInfo.generator,
+				readRawObject(asset.assetInfo.extras), readRawObject(asset.assetInfo.extensions));
 		};
 
 		if (const auto error = root.for_each<"asset", "extensionsRequired">(
