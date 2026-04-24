@@ -1549,19 +1549,23 @@ namespace fastgltf {
 		num alphaCutoff = 0.5f;
 
 		/**
-		 * The emissive strength from the KHR_materials_emissive_strength extension.
+		 * The emissive strength from the KHR_materials_emissive_strength extension. Only set when
+		 * the source carried the extension block; absence means the extension wasn't present, not
+		 * that the value is 1.0.
 		 */
-		num emissiveStrength = 1.0f;
+		optional<num> emissiveStrength;
 
 		/**
-		 * The index of refraction as specified through KHR_materials_ior.
+		 * The index of refraction as specified through KHR_materials_ior. Only set when the source
+		 * carried the extension block.
 		 */
-		num ior = 1.5f;
+		optional<num> ior;
 
 		/**
 		 * The dispersion factor from KHR_materials_dispersion, specifies as 20/Abbe number (20/V).
+		 * Only set when the source carried the extension block.
 		 */
-		num dispersion = 0.0f;
+		optional<num> dispersion;
 
 		boxed_optional<MaterialAnisotropy> anisotropy;
 

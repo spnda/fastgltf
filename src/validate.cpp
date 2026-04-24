@@ -319,9 +319,11 @@ fg::Error fg::validate(const Asset& asset) {
 			return Error::InvalidGltf;
 		if (material.volume && !isExtensionUsed(extensions::KHR_materials_volume))
 			return Error::InvalidGltf;
-		if (material.emissiveStrength != 1.0f && !isExtensionUsed(extensions::KHR_materials_emissive_strength))
+		if (material.emissiveStrength.has_value() && !isExtensionUsed(extensions::KHR_materials_emissive_strength))
 			return Error::InvalidGltf;
-		if (material.ior != 1.5f && !isExtensionUsed(extensions::KHR_materials_ior))
+		if (material.ior.has_value() && !isExtensionUsed(extensions::KHR_materials_ior))
+			return Error::InvalidGltf;
+		if (material.dispersion.has_value() && !isExtensionUsed(extensions::KHR_materials_dispersion))
 			return Error::InvalidGltf;
 		if (material.packedNormalMetallicRoughnessTexture && !isExtensionUsed(extensions::MSFT_packing_normalRoughnessMetallic))
 			return Error::InvalidGltf;
