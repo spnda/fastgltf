@@ -2380,6 +2380,14 @@ fg::Expected<std::string> fg::Exporter::impl::writeJson(const Asset &asset) {
 				builder.append_comma();
 				builder.append_key_value<"minVersion">(asset.assetInfo.minVersion->asString());
 			}
+			if (!asset.assetInfo.extensions.empty()) {
+				builder.append_comma();
+				append_raw_key_value<"extensions">(builder, asset.assetInfo.extensions);
+			}
+			if (!asset.assetInfo.extras.empty()) {
+				builder.append_comma();
+				append_raw_key_value<"extras">(builder, asset.assetInfo.extras);
+			}
 		}
 
 		// Write extension usage info
