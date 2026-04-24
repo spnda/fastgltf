@@ -80,6 +80,7 @@ struct fastgltf::Exporter::impl {
 	void writeCollisionFilters(const Asset& asset, simdjson::builder::string_builder& builder);
 	Error writeImages(const Asset& asset, simdjson::builder::string_builder& builder);
 	void writeLights(const Asset& asset, simdjson::builder::string_builder& builder);
+	void writeImageBasedLights(const Asset& asset, simdjson::builder::string_builder& builder);
 	void writeMaterialExtensions(const Material& material, simdjson::builder::string_builder& builder);
 	void writeMaterials(const Asset& asset, simdjson::builder::string_builder& builder);
 	void writeMeshes(const Asset& asset, simdjson::builder::string_builder& builder);
@@ -961,6 +962,65 @@ void fg::Exporter::impl::writeLights(const Asset& asset, simdjson::builder::stri
 
 		if (!it->name.empty()) {
 			builder.append_comma();
+			builder.append_key_value<"name">(it->name);
+		}
+	}
+}
+
+void fg::Exporter::impl::writeImageBasedLights(const Asset& asset, simdjson::builder::string_builder& builder) {
+	auto lights_image_based = scoped_object<"EXT_lights_image_based">(builder);
+	auto lights = scoped_array<"lights">(builder);
+
+	for (auto it = asset.imageBasedLights.begin(); it != asset.imageBasedLights.end(); ++it) {
+		if (it != asset.imageBasedLights.begin())
+			builder.append_comma();
+
+		auto obj = scoped_object(builder);
+
+		comma_separator comma {builder};
+
+		if (it->intensity != 1.0f) {
+			comma();
+			builder.append_key_value<"intensity">(it->intensity);
+		}
+
+		// [0, 0, 0, 1] is the default.
+		if (!(it->rotation[0] == 0.f && it->rotation[1] == 0.f && it->rotation[2] == 0.f && it->rotation[3] == 1.f)) {
+			comma();
+			append_key_range<"rotation">(builder, it->rotation);
+		}
+
+		comma();
+		builder.append_key_value<"specularImageSize">(it->specularImageSize);
+
+		comma();
+		{
+			auto mips = scoped_array<"specularImages">(builder);
+			for (auto mipIt = it->specularImages.begin(); mipIt != it->specularImages.end(); ++mipIt) {
+				if (mipIt != it->specularImages.begin())
+					builder.append_comma();
+				builder.append(*mipIt);
+			}
+		}
+
+		comma();
+		{
+			auto coefficients = scoped_array<"irradianceCoefficients">(builder);
+			const auto& values = it->irradianceCoefficients;
+			for (std::size_t i = 0; i < values.size(); ++i) {
+				if (i != 0)
+					builder.append_comma();
+				auto rgb = scoped_array(builder);
+				for (std::size_t c = 0; c < 3; ++c) {
+					if (c != 0)
+						builder.append_comma();
+					builder.append(values[i][c]);
+				}
+			}
+		}
+
+		if (!it->name.empty()) {
+			comma();
 			builder.append_key_value<"name">(it->name);
 		}
 	}
@@ -1885,6 +1945,13 @@ void fg::Exporter::impl::writeScenes(const Asset& asset, simdjson::builder::stri
 			comma();
 			builder.append_key_value<"name">(it->name);
 		}
+
+		if (it->imageBasedLightIndex.has_value()) {
+			comma();
+			auto extensions = scoped_object<"extensions">(builder);
+			auto ibl = scoped_object<"EXT_lights_image_based">(builder);
+			builder.append_key_value<"light">(*it->imageBasedLightIndex);
+		}
 	}
 }
 
@@ -2296,6 +2363,11 @@ void fg::Exporter::impl::writeExtensions(const Asset& asset, simdjson::builder::
 	if (!asset.lights.empty()) {
 		comma();
 		writeLights(asset, builder);
+	}
+
+	if (!asset.imageBasedLights.empty()) {
+		comma();
+		writeImageBasedLights(asset, builder);
 	}
 
 	if (!asset.shapes.empty()) {
