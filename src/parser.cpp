@@ -1635,6 +1635,8 @@ fg::Error fg::Parser::parseLights(internal::JsonArray& lightsJson, Asset& asset)
 		return error;
 
 	for (auto lightValue : lights) {
+		const auto extras = readExtras(config, asset.lights.size(), Category::Lights);
+
 		auto& light = asset.lights.emplace_back();
 		light.color = math::nvec3(1);
 		light.intensity = 1.0f;
@@ -1649,8 +1651,8 @@ fg::Error fg::Parser::parseLights(internal::JsonArray& lightsJson, Asset& asset)
 		};
 
 		const auto error = lightValue.get_object().for_each<
-			"type", "color", "intensity", "range", "spot", "name">(
-			type, light.color, light.intensity, light.range, readSpot, light.name);
+			"type", "color", "intensity", "range", "spot", "name", "extras">(
+			type, light.color, light.intensity, light.range, readSpot, light.name, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -1683,6 +1685,8 @@ fg::Error fg::Parser::parseImageBasedLights(internal::JsonArray& lightsJson, Ass
 		return error;
 
 	for (auto lightValue : lights) {
+		const auto extras = readExtras(config, asset.imageBasedLights.size(), Category::ImageBasedLights);
+
 		auto& light = asset.imageBasedLights.emplace_back();
 
 		std::optional<std::size_t> specularImageSize;
@@ -1699,9 +1703,9 @@ fg::Error fg::Parser::parseImageBasedLights(internal::JsonArray& lightsJson, Ass
 
 		const auto error = lightValue.get_object().for_each<
 			"intensity", "rotation", "specularImageSize", "specularImages",
-			"irradianceCoefficients", "name">(
+			"irradianceCoefficients", "name", "extras">(
 			light.intensity, light.rotation, specularImageSize, readSpecularImages,
-			readIrradiance, light.name);
+			readIrradiance, light.name, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
