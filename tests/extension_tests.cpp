@@ -1077,3 +1077,76 @@ TEST_CASE("KHR_gaussian_splatting: non-points primitive fails validation", "[glt
 	REQUIRE(asset.error() == fastgltf::Error::None);
 	CHECK(fastgltf::validate(asset.get()) == fastgltf::Error::InvalidGltf);
 }
+
+TEST_CASE("Extension KHR_animation_pointer", "[gltf-loader]") {
+	constexpr std::string_view json = R"({
+		"asset": {"version": "2.0"},
+		"extensionsUsed": ["KHR_animation_pointer"],
+		"accessors": [
+			{"componentType": 5126, "count": 2, "type": "SCALAR"},
+			{"componentType": 5126, "count": 2, "type": "VEC3"}
+		],
+		"nodes": [{}],
+		"animations": [{
+			"samplers": [{"input": 0, "output": 1}],
+			"channels": [
+				{"sampler": 0, "target": {"node": 0, "path": "translation"}},
+				{"sampler": 0, "target": {"path": "pointer", "extensions": {"KHR_animation_pointer": {"pointer": "/materials/0/emissiveFactor"}}}}
+			]
+		}]
+	})";
+
+	SECTION("Enabled") {
+		fastgltf::Parser parser(fastgltf::Extensions::KHR_animation_pointer);
+		const auto check = [](const fastgltf::Asset& asset) {
+			REQUIRE(asset.animations.size() == 1);
+			const auto& channels = asset.animations[0].channels;
+			REQUIRE(channels.size() == 2);
+			CHECK(channels[0].path == fastgltf::AnimationPath::Translation);
+			CHECK(channels[0].pointer.empty());
+			CHECK(channels[1].path == fastgltf::AnimationPath::Pointer);
+			CHECK(!channels[1].nodeIndex.has_value());
+			CHECK(channels[1].pointer == "/materials/0/emissiveFactor");
+		};
+
+		auto data = fastgltf::GltfDataString(json);
+		auto asset = parser.loadGltfJson(data, {});
+		REQUIRE(asset.error() == fastgltf::Error::None);
+		check(asset.get());
+
+		fastgltf::Exporter exporter;
+		auto exported = exporter.writeGltfJson(asset.get());
+		REQUIRE(exported.error() == fastgltf::Error::None);
+		auto exportedData = fastgltf::GltfDataString(std::move(exported.get().output));
+		auto reparsed = parser.loadGltfJson(exportedData, {});
+		REQUIRE(reparsed.error() == fastgltf::Error::None);
+		check(reparsed.get());
+	}
+
+	SECTION("Disabled") {
+		fastgltf::Parser parser;
+		auto data = fastgltf::GltfDataString(json);
+		auto asset = parser.loadGltfJson(data, {});
+		REQUIRE(asset.error() == fastgltf::Error::None);
+		const auto& channel = asset->animations[0].channels[1];
+		CHECK(channel.path != fastgltf::AnimationPath::Pointer);
+		CHECK(channel.pointer.empty());
+	}
+
+	SECTION("Missing pointer") {
+		constexpr std::string_view missing = R"({
+			"asset": {"version": "2.0"},
+			"accessors": [
+				{"componentType": 5126, "count": 2, "type": "SCALAR"},
+				{"componentType": 5126, "count": 2, "type": "VEC3"}
+			],
+			"animations": [{
+				"samplers": [{"input": 0, "output": 1}],
+				"channels": [{"sampler": 0, "target": {"path": "pointer", "extensions": {"KHR_animation_pointer": {}}}}]
+			}]
+		})";
+		fastgltf::Parser parser(fastgltf::Extensions::KHR_animation_pointer);
+		auto data = fastgltf::GltfDataString(missing);
+		CHECK(parser.loadGltfJson(data, {}).error() == fastgltf::Error::InvalidGltf);
+	}
+}
