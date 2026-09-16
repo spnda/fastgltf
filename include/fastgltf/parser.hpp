@@ -171,6 +171,9 @@ namespace fastgltf {
 
 		// See https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_lights_image_based/README.md
 		EXT_lights_image_based = 1ULL << 39,
+
+		// See https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_animation_pointer
+		KHR_animation_pointer = 1ULL << 40,
 	};
 	// clang-format on
 
@@ -261,6 +264,7 @@ namespace fastgltf {
 		inline constexpr std::string_view GODOT_single_root = "GODOT_single_root";
 		inline constexpr std::string_view KHR_accessor_float16 = "KHR_accessor_float16";
 		inline constexpr std::string_view KHR_accessor_float64 = "KHR_accessor_float64";
+		inline constexpr std::string_view KHR_animation_pointer = "KHR_animation_pointer";
 		inline constexpr std::string_view KHR_draco_mesh_compression = "KHR_draco_mesh_compression";
 		inline constexpr std::string_view KHR_gaussian_splatting = "KHR_gaussian_splatting";
 		inline constexpr std::string_view KHR_implicit_shapes = "KHR_implicit_shapes";
@@ -306,6 +310,7 @@ namespace fastgltf {
 		{ extensions::GODOT_single_root,                        Extensions::GODOT_single_root },
 		{ extensions::KHR_accessor_float16,                     Extensions::KHR_accessor_float16 },
 		{ extensions::KHR_accessor_float64,                     Extensions::KHR_accessor_float64 },
+		{ extensions::KHR_animation_pointer,                    Extensions::KHR_animation_pointer },
 		{ extensions::KHR_draco_mesh_compression,               Extensions::KHR_draco_mesh_compression },
 		{ extensions::KHR_gaussian_splatting,                   Extensions::KHR_gaussian_splatting },
 		{ extensions::KHR_implicit_shapes,                      Extensions::KHR_implicit_shapes},
