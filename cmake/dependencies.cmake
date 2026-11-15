@@ -33,13 +33,13 @@ function(fastgltf_download_simdjson)
     fastgltf_fetch_file(
             "https://github.com/simdjson/simdjson/releases/download/v${FASTGLTF_SIMDJSON_TARGET_VERSION}/simdjson.h"
             ${FASTGLTF_SIMDJSON_HEADER_FILE}
-            ca53ddca5f927b993ded4225b8fd85f18f9374e70e4f2d56376f42d661ff010a
+            d2a524c7614cb841b7d4d64576990c7adebc7075fa2ca46b7da2e3390e32f48d
     )
 
     fastgltf_fetch_file(
             "https://github.com/simdjson/simdjson/releases/download/v${FASTGLTF_SIMDJSON_TARGET_VERSION}/simdjson.cpp"
             ${FASTGLTF_SIMDJSON_SOURCE_FILE}
-            0652d8dd436b210a8840267cbd0bb4c1908f6551790e7dcd543412ba54b002c9
+            dc1fbb68da44d1886e2c44451650f2082e7afca2f504f1bdffbef3d0634c71bf
     )
 endfunction()
 
@@ -74,7 +74,7 @@ else()
         set(FASTGLTF_SIMDJSON_TARGET simdjson::simdjson)
     elseif (FASTGLTF_DOWNLOAD_SIMDJSON)
         # Download and configure simdjson
-        set(FASTGLTF_SIMDJSON_TARGET_VERSION "5.1.0")
+        set(FASTGLTF_SIMDJSON_TARGET_VERSION "5.3.0")
         file(MAKE_DIRECTORY ${FASTGLTF_SIMDJSON_DL_DIR})
 
         set(FASTGLTF_SIMDJSON_HEADER_FILE "${FASTGLTF_SIMDJSON_DL_DIR}/simdjson.h")
