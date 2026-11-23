@@ -129,3 +129,48 @@ TEST_CASE("Version comparisons", "[gltf-loader]") {
 	CHECK(*detail::parseVersionString("2.1") < *detail::parseVersionString("2.10"));
 	CHECK(*detail::parseVersionString("2.10") < *detail::parseVersionString("3.0"));
 }
+
+TEST_CASE("Asset minVersion is checked", "[gltf-loader][gltf-2.1]") {
+	fastgltf::Parser parser;
+
+	auto parseVersions = [&](std::string_view version, std::string_view minVersion) {
+		std::string json = R"({"asset": {"version": ")";
+		json += version;
+		json += R"(", "minVersion": ")";
+		json += minVersion;
+		json += R"("}})";
+		auto jsonData = fastgltf::GltfDataString(json);
+		return parser.loadGltfJson(jsonData, {}).error();
+	};
+
+	REQUIRE(parseVersions("2.0", "2.0") == fastgltf::Error::None);
+	REQUIRE(parseVersions("2.1", "2.1") == fastgltf::Error::None);
+	REQUIRE(parseVersions("2.2", "2.2") == fastgltf::Error::UnsupportedVersion);
+	REQUIRE(parseVersions("2.0", "3.0") == fastgltf::Error::UnsupportedVersion);
+	REQUIRE(parseVersions("2.0", "2.10") == fastgltf::Error::UnsupportedVersion);
+	// Unparseable minVersion values are rejected.
+	REQUIRE(parseVersions("2.0", "unknown") == fastgltf::Error::InvalidVersion);
+}
+
+TEST_CASE("Multi-scene glTF 2.1 assets still parse", "[gltf-loader][gltf-2.1]") {
+	// Multiple scenes are deprecated with glTF 2.1, but importers are expected to keep
+	// handling them exactly as they did for glTF 2.0.
+	constexpr std::string_view json = R"({
+		"asset": {"version": "2.1"},
+		"nodes": [{"name": "A"}, {"name": "B"}],
+		"scene": 0,
+		"scenes": [{"nodes": [0]}, {"nodes": [1]}]
+	})";
+	auto jsonData = fastgltf::GltfDataString(json);
+
+	fastgltf::Parser parser;
+	auto asset = parser.loadGltfJson(jsonData, {});
+	REQUIRE(asset.error() == fastgltf::Error::None);
+	REQUIRE(fastgltf::validate(asset.get()) == fastgltf::Error::None);
+	REQUIRE(asset->scenes.size() == 2);
+	REQUIRE(asset->defaultScene.has_value());
+
+	fastgltf::Exporter exporter;
+	auto expected = exporter.writeGltfJson(asset.get());
+	REQUIRE(expected.error() == fastgltf::Error::None);
+}
