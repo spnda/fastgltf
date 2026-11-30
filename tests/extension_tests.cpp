@@ -912,3 +912,142 @@ TEST_CASE("Extension KHR_materials_retroreflection", "[gltf-loader]") {
 	CHECK(mat.retroreflection->retroreflectionTexture->textureIndex == 6);
 	CHECK(mat.retroreflection->retroreflectionTexture->texCoordIndex == 0);
 }
+
+// A minimal asset with one KHR_gaussian_splatting primitive. The extension object and the
+// primitive mode are parameters so the same accessor layout can be reused by the positive
+TEST_CASE("Extension KHR_gaussian_splatting", "[gltf-loader]") {
+	constexpr std::string_view json = R"({
+		"asset": { "version": "2.0" },
+		"extensionsUsed": ["KHR_gaussian_splatting"],
+		"accessors": [
+			{ "componentType": 5126, "count": 1, "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0] },
+			{ "componentType": 5126, "count": 1, "type": "VEC4" },
+			{ "componentType": 5126, "count": 1, "type": "VEC3" },
+			{ "componentType": 5126, "count": 1, "type": "SCALAR" }
+		],
+		"meshes": [{
+			"primitives": [{
+				"attributes": {
+					"POSITION": 0,
+					"KHR_gaussian_splatting:ROTATION": 1,
+					"KHR_gaussian_splatting:SCALE": 2,
+					"KHR_gaussian_splatting:OPACITY": 3
+				},
+				"mode": 0,
+				"extensions": {
+					"KHR_gaussian_splatting": {
+						"kernel": "ellipse",
+						"colorSpace": "srgb_rec709_display"
+					}
+				}
+			}]
+		}]
+	})";
+	auto data = fastgltf::GltfDataString(json);
+	fastgltf::Parser parser(fastgltf::Extensions::KHR_gaussian_splatting);
+	auto asset = parser.loadGltfJson(data, {});
+	REQUIRE(asset.error() == fastgltf::Error::None);
+	REQUIRE(fastgltf::validate(asset.get()) == fastgltf::Error::None);
+
+	REQUIRE(asset->meshes.size() == 1);
+	REQUIRE(asset->meshes.front().primitives.size() == 1);
+	const auto& primitive = asset->meshes.front().primitives.front();
+	REQUIRE(primitive.type == fastgltf::PrimitiveType::Points);
+	REQUIRE(primitive.gaussianSplatting.has_value());
+	CHECK(primitive.gaussianSplatting->kernel == fastgltf::GaussianKernel::Ellipse);
+	CHECK(primitive.gaussianSplatting->colorSpace == fastgltf::ColorSpace::srgb_rec709_display);
+	// projection and sortingMethod are optional and have to default when absent.
+	CHECK(primitive.gaussianSplatting->projection == fastgltf::Projection::Perspective);
+	CHECK(primitive.gaussianSplatting->sortingMethod == fastgltf::SortingMethod::CameraDistance);
+}
+
+TEST_CASE("KHR_gaussian_splatting: explicit projection and sortingMethod", "[gltf-loader]") {
+	constexpr std::string_view json = R"({
+		"asset": { "version": "2.0" },
+		"extensionsUsed": ["KHR_gaussian_splatting"],
+		"accessors": [
+			{ "componentType": 5126, "count": 1, "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0] },
+			{ "componentType": 5126, "count": 1, "type": "VEC4" },
+			{ "componentType": 5126, "count": 1, "type": "VEC3" },
+			{ "componentType": 5126, "count": 1, "type": "SCALAR" }
+		],
+		"meshes": [{
+			"primitives": [{
+				"attributes": {
+					"POSITION": 0,
+					"KHR_gaussian_splatting:ROTATION": 1,
+					"KHR_gaussian_splatting:SCALE": 2,
+					"KHR_gaussian_splatting:OPACITY": 3
+				},
+				"mode": 0,
+				"extensions": {
+					"KHR_gaussian_splatting": {
+						"kernel": "ellipse",
+						"colorSpace": "lin_rec709_display",
+						"projection": "perspective",
+						"sortingMethod": "cameraDistance"
+					}
+				}
+			}]
+		}]
+	})";
+	auto data = fastgltf::GltfDataString(json);
+	fastgltf::Parser parser(fastgltf::Extensions::KHR_gaussian_splatting);
+	auto asset = parser.loadGltfJson(data, {});
+	REQUIRE(asset.error() == fastgltf::Error::None);
+	REQUIRE(fastgltf::validate(asset.get()) == fastgltf::Error::None);
+
+	const auto& primitive = asset->meshes.front().primitives.front();
+	REQUIRE(primitive.gaussianSplatting.has_value());
+	CHECK(primitive.gaussianSplatting->colorSpace == fastgltf::ColorSpace::lin_rec709_display);
+	CHECK(primitive.gaussianSplatting->projection == fastgltf::Projection::Perspective);
+	CHECK(primitive.gaussianSplatting->sortingMethod == fastgltf::SortingMethod::CameraDistance);
+}
+
+TEST_CASE("KHR_gaussian_splatting: missing required field is rejected", "[gltf-loader]") {
+	// colorSpace is required by the extension, so parsing has to fail instead of defaulting it.
+	constexpr std::string_view json = R"({
+		"asset": { "version": "2.0" },
+		"extensionsUsed": ["KHR_gaussian_splatting"],
+		"meshes": [{
+			"primitives": [{
+				"attributes": { "POSITION": 0 },
+				"mode": 0,
+				"extensions": {
+					"KHR_gaussian_splatting": {
+						"kernel": "ellipse"
+					}
+				}
+			}]
+		}]
+	})";
+	auto data = fastgltf::GltfDataString(json);
+	fastgltf::Parser parser(fastgltf::Extensions::KHR_gaussian_splatting);
+	auto asset = parser.loadGltfJson(data, {});
+	CHECK(asset.error() == fastgltf::Error::InvalidGltf);
+}
+
+TEST_CASE("KHR_gaussian_splatting: non-points primitive fails validation", "[gltf-loader]") {
+	// The extension is only defined for point primitives, so validate() has to reject lines.
+	constexpr std::string_view json = R"({
+		"asset": { "version": "2.0" },
+		"extensionsUsed": ["KHR_gaussian_splatting"],
+		"meshes": [{
+			"primitives": [{
+				"attributes": { "POSITION": 0 },
+				"mode": 1,
+				"extensions": {
+					"KHR_gaussian_splatting": {
+						"kernel": "ellipse",
+						"colorSpace": "srgb_rec709_display"
+					}
+				}
+			}]
+		}]
+	})";
+	auto data = fastgltf::GltfDataString(json);
+	fastgltf::Parser parser(fastgltf::Extensions::KHR_gaussian_splatting);
+	auto asset = parser.loadGltfJson(data, {});
+	REQUIRE(asset.error() == fastgltf::Error::None);
+	CHECK(fastgltf::validate(asset.get()) == fastgltf::Error::InvalidGltf);
+}
