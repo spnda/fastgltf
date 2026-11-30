@@ -6,6 +6,14 @@ Changelog
 
 To view the full changelogs for each release please see the `GitHub releases <https://github.com/spnda/fastgltf/releases>`_.
 
+1.0.2
+=====
+
+- Bump included simdjson to 5.3.0
+- Fix compilation on Mingw64 (`#171 <https://github.com/spnda/fastgltf/issues/171>`_)
+- Fix: MappedGltfFile must provide padding (`#170 <https://github.com/spnda/fastgltf/issues/170>`_)
+- Docs: Add Conan installation guide
+
 1.0.1
 =====
 
