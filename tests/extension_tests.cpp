@@ -931,7 +931,8 @@ TEST_CASE("Extension KHR_gaussian_splatting", "[gltf-loader]") {
 					"POSITION": 0,
 					"KHR_gaussian_splatting:ROTATION": 1,
 					"KHR_gaussian_splatting:SCALE": 2,
-					"KHR_gaussian_splatting:OPACITY": 3
+					"KHR_gaussian_splatting:OPACITY": 3,
+					"KHR_gaussian_splatting:SH_DEGREE_0_COEF_0": 2
 				},
 				"mode": 0,
 				"extensions": {
@@ -977,7 +978,8 @@ TEST_CASE("KHR_gaussian_splatting: explicit projection and sortingMethod", "[glt
 					"POSITION": 0,
 					"KHR_gaussian_splatting:ROTATION": 1,
 					"KHR_gaussian_splatting:SCALE": 2,
-					"KHR_gaussian_splatting:OPACITY": 3
+					"KHR_gaussian_splatting:OPACITY": 3,
+					"KHR_gaussian_splatting:SH_DEGREE_0_COEF_0": 2
 				},
 				"mode": 0,
 				"extensions": {
@@ -1009,9 +1011,21 @@ TEST_CASE("KHR_gaussian_splatting: missing required field is rejected", "[gltf-l
 	constexpr std::string_view json = R"({
 		"asset": { "version": "2.0" },
 		"extensionsUsed": ["KHR_gaussian_splatting"],
+		"accessors": [
+			{ "componentType": 5126, "count": 1, "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0] },
+			{ "componentType": 5126, "count": 1, "type": "VEC4" },
+			{ "componentType": 5126, "count": 1, "type": "VEC3" },
+			{ "componentType": 5126, "count": 1, "type": "SCALAR" }
+		],
 		"meshes": [{
 			"primitives": [{
-				"attributes": { "POSITION": 0 },
+				"attributes": {
+					"POSITION": 0,
+					"KHR_gaussian_splatting:ROTATION": 1,
+					"KHR_gaussian_splatting:SCALE": 2,
+					"KHR_gaussian_splatting:OPACITY": 3,
+					"KHR_gaussian_splatting:SH_DEGREE_0_COEF_0": 2
+				},
 				"mode": 0,
 				"extensions": {
 					"KHR_gaussian_splatting": {
@@ -1032,9 +1046,21 @@ TEST_CASE("KHR_gaussian_splatting: non-points primitive fails validation", "[glt
 	constexpr std::string_view json = R"({
 		"asset": { "version": "2.0" },
 		"extensionsUsed": ["KHR_gaussian_splatting"],
+		"accessors": [
+			{ "componentType": 5126, "count": 1, "type": "VEC3", "min": [0, 0, 0], "max": [0, 0, 0] },
+			{ "componentType": 5126, "count": 1, "type": "VEC4" },
+			{ "componentType": 5126, "count": 1, "type": "VEC3" },
+			{ "componentType": 5126, "count": 1, "type": "SCALAR" }
+		],
 		"meshes": [{
 			"primitives": [{
-				"attributes": { "POSITION": 0 },
+				"attributes": {
+					"POSITION": 0,
+					"KHR_gaussian_splatting:ROTATION": 1,
+					"KHR_gaussian_splatting:SCALE": 2,
+					"KHR_gaussian_splatting:OPACITY": 3,
+					"KHR_gaussian_splatting:SH_DEGREE_0_COEF_0": 2
+				},
 				"mode": 1,
 				"extensions": {
 					"KHR_gaussian_splatting": {
