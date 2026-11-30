@@ -363,7 +363,7 @@ fg::Error fg::validate(const Asset& asset) {
 					return Error::InvalidGltf;
 				if (primitive.findAttribute("KHR_gaussian_splatting:OPACITY") == primitive.attributes.end())
 					return Error::InvalidGltf;
-				if (primitive.findAttribute("KHR_gaussian_splatting:ROTATION") == primitive.attributes.end())
+				if (primitive.findAttribute("KHR_gaussian_splatting:SH_DEGREE_0_COEF_0") == primitive.attributes.end())
 					return Error::InvalidGltf;
 			}
 
