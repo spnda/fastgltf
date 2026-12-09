@@ -485,6 +485,62 @@ TEST_CASE("Extension KHR_materials_dispersion", "[gltf-loader]") {
 	REQUIRE(asset->materials.front().dispersion == 0.1f);
 }
 
+TEST_CASE("Single-value material extensions keep their presence", "[gltf-loader]") {
+	// An extension block that holds the spec default, or omits its value, is still present.
+	constexpr std::string_view json = R"({
+		"asset": { "version": "2.0" },
+		"extensionsUsed": ["KHR_materials_ior", "KHR_materials_emissive_strength", "KHR_materials_dispersion"],
+		"materials": [
+			{},
+			{ "extensions": { "KHR_materials_ior": {} } },
+			{ "extensions": { "KHR_materials_ior": { "ior": 1.5 } } },
+			{ "extensions": { "KHR_materials_emissive_strength": {} } },
+			{ "extensions": { "KHR_materials_dispersion": {} } },
+			{ "extensions": {
+				"KHR_materials_ior": { "ior": 1.2 },
+				"KHR_materials_emissive_strength": { "emissiveStrength": 3 },
+				"KHR_materials_dispersion": { "dispersion": 0.5 }
+			} }
+		]
+	})";
+	using opt = fastgltf::optional<fastgltf::num>;
+	struct Expected { opt ior, emissiveStrength, dispersion; };
+	const std::vector<Expected> expected {
+		{},
+		{ .ior = 1.5f },
+		{ .ior = 1.5f },
+		{ .emissiveStrength = 1.0f },
+		{ .dispersion = 0.0f },
+		{ .ior = 1.2f, .emissiveStrength = 3.0f, .dispersion = 0.5f },
+	};
+
+	const auto check = [&](const fastgltf::Asset& asset) {
+		REQUIRE(fastgltf::validate(asset) == fastgltf::Error::None);
+		REQUIRE(asset.materials.size() == expected.size());
+		for (std::size_t i = 0; i < expected.size(); ++i) {
+			CAPTURE(i);
+			CHECK(asset.materials[i].ior == expected[i].ior);
+			CHECK(asset.materials[i].emissiveStrength == expected[i].emissiveStrength);
+			CHECK(asset.materials[i].dispersion == expected[i].dispersion);
+		}
+	};
+
+	fastgltf::Parser parser(fastgltf::Extensions::KHR_materials_ior |
+		fastgltf::Extensions::KHR_materials_emissive_strength | fastgltf::Extensions::KHR_materials_dispersion);
+	auto data = fastgltf::GltfDataString(json);
+	auto asset = parser.loadGltfJson(data, {});
+	REQUIRE(asset.error() == fastgltf::Error::None);
+	check(asset.get());
+
+	fastgltf::Exporter exporter;
+	auto exported = exporter.writeGltfJson(asset.get());
+	REQUIRE(exported.error() == fastgltf::Error::None);
+	auto exportedData = fastgltf::GltfDataString(std::move(exported.get().output));
+	auto reparsed = parser.loadGltfJson(exportedData, {});
+	REQUIRE(reparsed.error() == fastgltf::Error::None);
+	check(reparsed.get());
+}
+
 TEST_CASE("Extension KHR_materials_variant", "[gltf-loader]") {
 	auto velvetSofa = sampleAssets / "Models" / "GlamVelvetSofa" / "glTF";
 

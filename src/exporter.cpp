@@ -1050,22 +1050,22 @@ void fg::Exporter::impl::writeMaterialExtensions(const Material &material, simdj
 		}
 	}
 
-	if (material.dispersion != 0.0f) {
+	if (material.dispersion.has_value()) {
 		extensions_comma();
 		auto dispersion_obj = scoped_object<"KHR_materials_dispersion">(builder);
-		builder.append_key_value<"dispersion">(material.dispersion);
+		builder.append_key_value<"dispersion">(*material.dispersion);
 	}
 
-	if (material.emissiveStrength != 1.0f) {
+	if (material.emissiveStrength.has_value()) {
 		extensions_comma();
 		auto emissive_strength_obj = scoped_object<"KHR_materials_emissive_strength">(builder);
-		builder.append_key_value<"emissiveStrength">(material.emissiveStrength);
+		builder.append_key_value<"emissiveStrength">(*material.emissiveStrength);
 	}
 
-	if (material.ior != 1.5f) {
+	if (material.ior.has_value()) {
 		extensions_comma();
 		auto ior_obj = scoped_object<"KHR_materials_ior">(builder);
-		builder.append_key_value<"ior">(material.ior);
+		builder.append_key_value<"ior">(*material.ior);
 	}
 
 	if (material.iridescence) {

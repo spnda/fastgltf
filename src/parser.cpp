@@ -1700,21 +1700,22 @@ fg::Error fg::Parser::parseMaterialExtensions(internal::JsonObject& objectJson,
 		if (!hasBit(extensions, Extensions::KHR_materials_dispersion))
 			return SUCCESS;
 
-		return value.get_object().for_each<"dispersion">(material.dispersion);
+		// The block's presence is the extension's presence, so a missing factor takes the spec default.
+		return value.get_object().for_each<"dispersion">(material.dispersion.emplace(0.0f));
 	};
 
 	const auto readEmissiveStrength = [&](ondemand::value value) -> error_code {
 		if (!hasBit(extensions, Extensions::KHR_materials_emissive_strength))
 			return SUCCESS;
 
-		return value.get_object().for_each<"emissiveStrength">(material.emissiveStrength);
+		return value.get_object().for_each<"emissiveStrength">(material.emissiveStrength.emplace(1.0f));
 	};
 
 	const auto readIor = [&](ondemand::value value) -> error_code {
 		if (!hasBit(extensions, Extensions::KHR_materials_ior))
 			return SUCCESS;
 
-		return value.get_object().for_each<"ior">(material.ior);
+		return value.get_object().for_each<"ior">(material.ior.emplace(1.5f));
 	};
 
 	const auto readIridescence = [&](ondemand::value value) -> error_code {
