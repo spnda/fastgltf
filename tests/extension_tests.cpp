@@ -236,6 +236,89 @@ TEST_CASE("KHR_lights_punctual: node with matrix and no light extension", "[gltf
 
 // TODO: Add tests for EXT_texture_webp extension
 
+TEST_CASE("Extension EXT_lights_image_based", "[gltf-loader]") {
+	static constexpr std::string_view json = R"({
+		"asset": {"version": "2.0"},
+		"extensionsUsed": ["EXT_lights_image_based"],
+		"images": [
+			{"uri": "0.png"}, {"uri": "1.png"}, {"uri": "2.png"}, {"uri": "3.png"}, {"uri": "4.png"}, {"uri": "5.png"},
+			{"uri": "6.png"}, {"uri": "7.png"}, {"uri": "8.png"}, {"uri": "9.png"}, {"uri": "10.png"}, {"uri": "11.png"}
+		],
+		"extensions": {"EXT_lights_image_based": {"lights": [{
+			"name": "Studio",
+			"intensity": 2.5,
+			"rotation": [0, 0.7071068, 0, 0.7071068],
+			"specularImageSize": 256,
+			"specularImages": [[0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11]],
+			"irradianceCoefficients": [
+				[0.1, 0.2, 0.3], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0],
+				[0, 0, 0], [0, 0, 0], [0, 0, 0], [0.4, 0.5, 0.6]
+			]
+		}]}},
+		"scenes": [{"extensions": {"EXT_lights_image_based": {"light": 0}}}]
+	})";
+
+	const auto check = [](const fastgltf::Asset& asset) {
+		REQUIRE(asset.imageBasedLights.size() == 1);
+		const auto& light = asset.imageBasedLights.front();
+		CHECK(light.name == "Studio");
+		CHECK(light.intensity == 2.5f);
+		CHECK(light.rotation[1] == Catch::Approx(0.7071068));
+		CHECK(light.rotation[3] == Catch::Approx(0.7071068));
+		CHECK(light.specularImageSize == 256);
+		REQUIRE(light.specularImages.size() == 2);
+		CHECK(light.specularImages[0] == std::array<std::size_t, 6>{0, 1, 2, 3, 4, 5});
+		CHECK(light.specularImages[1] == std::array<std::size_t, 6>{6, 7, 8, 9, 10, 11});
+		CHECK(light.irradianceCoefficients[0][0] == Catch::Approx(0.1));
+		CHECK(light.irradianceCoefficients[8][2] == Catch::Approx(0.6));
+
+		REQUIRE(asset.scenes.size() == 1);
+		REQUIRE(asset.scenes[0].imageBasedLightIndex.has_value());
+		CHECK(asset.scenes[0].imageBasedLightIndex.value() == 0);
+		CHECK(fastgltf::validate(asset) == fastgltf::Error::None);
+	};
+
+	fastgltf::Parser parser(fastgltf::Extensions::EXT_lights_image_based);
+	auto data = fastgltf::GltfDataString(json);
+	auto asset = parser.loadGltfJson(data, {});
+	REQUIRE(asset.error() == fastgltf::Error::None);
+	check(asset.get());
+
+	fastgltf::Exporter exporter;
+	auto exported = exporter.writeGltfJson(asset.get());
+	REQUIRE(exported.error() == fastgltf::Error::None);
+	auto exportedData = fastgltf::GltfDataString(std::move(exported.get().output));
+	auto reparsed = parser.loadGltfJson(exportedData, {});
+	REQUIRE(reparsed.error() == fastgltf::Error::None);
+	check(reparsed.get());
+
+	reparsed->imageBasedLights.front().rotation = fastgltf::math::nquat(0, 1.5, 0, 0);
+	CHECK(fastgltf::validate(reparsed.get()) == fastgltf::Error::InvalidGltf);
+}
+
+TEST_CASE("EXT_lights_image_based: a light missing a required member is rejected", "[gltf-loader]") {
+	static constexpr std::array<std::string_view, 3> required = {
+		R"("specularImageSize": 256)",
+		R"("specularImages": [[0, 0, 0, 0, 0, 0]])",
+		R"("irradianceCoefficients": [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]])",
+	};
+	fastgltf::Parser parser(fastgltf::Extensions::EXT_lights_image_based);
+	// The last iteration leaves out nothing and must parse.
+	for (std::size_t missing = 0; missing <= required.size(); ++missing) {
+		std::string light;
+		for (std::size_t i = 0; i < required.size(); ++i) {
+			if (i == missing)
+				continue;
+			if (!light.empty())
+				light += ", ";
+			light += required[i];
+		}
+		auto data = fastgltf::GltfDataString(R"({"asset": {"version": "2.0"}, "images": [{"uri": "0.png"}], "extensions": {"EXT_lights_image_based": {"lights": [{)" + light + "}]}}}");
+		const auto expected = missing == required.size() ? fastgltf::Error::None : fastgltf::Error::InvalidGltf;
+		CHECK(parser.loadGltfJson(data, {}).error() == expected);
+	}
+}
+
 TEST_CASE("Extension KHR_materials_specular", "[gltf-loader]") {
 	auto specularTest = sampleAssets / "Models" / "SpecularTest" / "glTF";
 	fastgltf::GltfFileStream jsonData(specularTest / "SpecularTest.gltf");

@@ -1474,6 +1474,12 @@ fg::Error fg::Parser::parseExtensions(internal::JsonObject& extensionsObjectJson
 		return value.get_object().for_each<"lights">(readArray(&Parser::parseLights));
 	};
 
+	const auto readImageBasedLights = [&](ondemand::value value) -> error_code {
+		if (!hasBit(config.extensions, Extensions::EXT_lights_image_based))
+			return SUCCESS;
+		return value.get_object().for_each<"lights">(readArray(&Parser::parseImageBasedLights));
+	};
+
 	const auto readVariants = [&](ondemand::value value) -> error_code {
 		if (!hasBit(config.extensions, Extensions::KHR_materials_variants))
 			return SUCCESS;
@@ -1526,9 +1532,9 @@ fg::Error fg::Parser::parseExtensions(internal::JsonObject& extensionsObjectJson
 	};
 
 	return toError(extensionsObjectJson.value.for_each<
-		"KHR_lights_punctual", "KHR_materials_variants",
+		"KHR_lights_punctual", "EXT_lights_image_based", "KHR_materials_variants",
 		"KHR_implicit_shapes", "KHR_physics_rigid_bodies">(
-		readLights, readVariants,
+		readLights, readImageBasedLights, readVariants,
 		readShapes, readPhysics));
 }
 
@@ -1657,6 +1663,47 @@ fg::Error fg::Parser::parseLights(internal::JsonArray& lightsJson, Asset& asset)
 			light.innerConeAngle.reset();
 			light.outerConeAngle.reset();
 		}
+	}
+
+	return Error::None;
+}
+
+fg::Error fg::Parser::parseImageBasedLights(internal::JsonArray& lightsJson, Asset& asset) {
+	using namespace simdjson;
+	auto& lights = lightsJson.value;
+
+	if (const auto error = reserveElements(lights, asset.imageBasedLights); error != Error::None) [[unlikely]]
+		return error;
+
+	for (auto lightValue : lights) {
+		auto& light = asset.imageBasedLights.emplace_back();
+
+		std::optional<std::size_t> specularImageSize;
+		bool hasIrradianceCoefficients = false;
+		const auto readSpecularImages = [&](ondemand::value mips) -> error_code {
+			return parseArray(mips, light.specularImages, [&](ondemand::value faces) {
+				return parseNumArray(faces, light.specularImages.emplace_back());
+			});
+		};
+		const auto readIrradiance = [&](ondemand::value coefficients) -> error_code {
+			hasIrradianceCoefficients = true;
+			return parseNumArray(coefficients, light.irradianceCoefficients);
+		};
+
+		const auto error = lightValue.get_object().for_each<
+			"intensity", "rotation", "specularImageSize", "specularImages",
+			"irradianceCoefficients", "name">(
+			light.intensity, light.rotation, specularImageSize, readSpecularImages,
+			readIrradiance, light.name);
+		if (error != SUCCESS) [[unlikely]]
+			return toError(error);
+
+		// specularImageSize, specularImages and irradianceCoefficients are required.
+		if (!specularImageSize || light.specularImages.empty() || !hasIrradianceCoefficients) [[unlikely]]
+			return Error::InvalidGltf;
+		if (*specularImageSize > std::numeric_limits<std::uint32_t>::max()) [[unlikely]]
+			return Error::InvalidGltf;
+		light.specularImageSize = static_cast<std::uint32_t>(*specularImageSize);
 	}
 
 	return Error::None;
@@ -2258,8 +2305,22 @@ fg::Error fg::Parser::parseScenes(internal::JsonArray& scenesJson, Asset& asset)
 		// The scene object can be completely empty
 		auto& scene = asset.scenes.emplace_back();
 
-		const auto error = sceneValue.get_object().for_each<"nodes", "name", "extras">(
-			scene.nodeIndices, scene.name, extras);
+		const auto readImageBasedLight = [&](ondemand::value light) -> error_code {
+			if (!hasBit(config.extensions, Extensions::EXT_lights_image_based))
+				return SUCCESS;
+			if (const auto error = light.get_object().for_each<"light">(scene.imageBasedLightIndex);
+				error != SUCCESS) [[unlikely]]
+				return error;
+			if (!scene.imageBasedLightIndex) [[unlikely]]
+				return NO_SUCH_FIELD;
+			return SUCCESS;
+		};
+		const auto readExtensions = [&](ondemand::value extensions) {
+			return extensions.get_object().for_each<"EXT_lights_image_based">(readImageBasedLight);
+		};
+
+		const auto error = sceneValue.get_object().for_each<"nodes", "name", "extensions", "extras">(
+			scene.nodeIndices, scene.name, readExtensions, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 	}

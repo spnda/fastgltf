@@ -168,6 +168,9 @@ namespace fastgltf {
 
 		// See https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_gaussian_splatting/README.md
 		KHR_gaussian_splatting = 1ULL << 38,
+
+		// See https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Vendor/EXT_lights_image_based/README.md
+		EXT_lights_image_based = 1ULL << 39,
 	};
 	// clang-format on
 
@@ -250,6 +253,7 @@ namespace fastgltf {
 
 	// String representations of glTF 2.0 extension identifiers.
 	namespace extensions {
+		inline constexpr std::string_view EXT_lights_image_based = "EXT_lights_image_based";
 		inline constexpr std::string_view EXT_mesh_gpu_instancing = "EXT_mesh_gpu_instancing";
 		inline constexpr std::string_view EXT_meshopt_compression = "EXT_meshopt_compression";
 		inline constexpr std::string_view EXT_texture_avif = "EXT_texture_avif";
@@ -294,6 +298,7 @@ namespace fastgltf {
 	// value used for enabling/disabling the loading of it. This also represents all extensions that
 	// fastgltf supports and understands.
 	inline constexpr auto extensionStrings = std::to_array<std::pair<std::string_view, Extensions>>({
+		{ extensions::EXT_lights_image_based,                   Extensions::EXT_lights_image_based },
 		{ extensions::EXT_mesh_gpu_instancing,                  Extensions::EXT_mesh_gpu_instancing },
 		{ extensions::EXT_meshopt_compression,                  Extensions::EXT_meshopt_compression },
 		{ extensions::EXT_texture_avif,                         Extensions::EXT_texture_avif },
@@ -697,6 +702,7 @@ namespace fastgltf {
 		Error parseExtensions(internal::JsonObject& extensionsObject, Asset& asset);
 		Error parseImages(internal::JsonArray& array, Asset& asset);
 		Error parseLights(internal::JsonArray& array, Asset& asset);
+		Error parseImageBasedLights(internal::JsonArray& array, Asset& asset);
 		Error parseMaterialExtensions(internal::JsonObject& object, Material& material);
 		Error parseMaterials(internal::JsonArray& array, Asset& asset);
 		Error parsePrimitiveExtensions(internal::JsonObject& object, Primitive& primitive);

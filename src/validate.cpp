@@ -607,6 +607,27 @@ fg::Error fg::validate(const Asset& asset) {
 			if (node >= asset.nodes.size())
 				return Error::InvalidGltf;
 		}
+		if (scene.imageBasedLightIndex.has_value() && scene.imageBasedLightIndex.value() >= asset.imageBasedLights.size())
+			return Error::InvalidGltf;
+	}
+
+	for (const auto& light : asset.imageBasedLights) {
+		if (light.specularImageSize == 0 || light.specularImages.empty())
+			return Error::InvalidGltf;
+		if (light.rotation.x() > 1.0 || light.rotation.x() < -1.0)
+			return Error::InvalidGltf;
+		if (light.rotation.y() > 1.0 || light.rotation.y() < -1.0)
+			return Error::InvalidGltf;
+		if (light.rotation.z() > 1.0 || light.rotation.z() < -1.0)
+			return Error::InvalidGltf;
+		if (light.rotation.w() > 1.0 || light.rotation.w() < -1.0)
+			return Error::InvalidGltf;
+		for (const auto& faces : light.specularImages) {
+			for (const auto image : faces) {
+				if (image >= asset.images.size())
+					return Error::InvalidGltf;
+			}
+		}
 	}
 
 	for (const auto& skin : asset.skins) {

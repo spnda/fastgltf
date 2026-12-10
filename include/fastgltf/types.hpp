@@ -929,6 +929,12 @@ namespace fastgltf {
 		std::vector<std::size_t> nodeIndices;
 
 		std::string name;
+
+		/**
+		 * Only ever has a value when EXT_lights_image_based is enabled and used by the asset.
+		 * Indexes into Asset::imageBasedLights.
+		 */
+		optional<std::size_t> imageBasedLightIndex;
 	};
 
 	FASTGLTF_EXPORT struct TRS {
@@ -1787,6 +1793,25 @@ namespace fastgltf {
 		std::string name;
 	};
 
+	/**
+	 * A single EXT_lights_image_based light: an HDR cubemap prefiltered into specular mips with
+	 * an SH9 irradiance approximation. Specular images are stored mip-major with 6 image indices
+	 * per mip (face order +X, -X, +Y, -Y, +Z, -Z).
+	 */
+	FASTGLTF_EXPORT struct ImageBasedLight {
+		num intensity = 1;
+		/** Rotation applied to the cubemap (XYZW quaternion). */
+		math::nquat rotation = math::nquat(0, 0, 0, 1);
+		/** Pixel dimension of the highest-resolution specular mip. */
+		std::uint32_t specularImageSize = 0;
+		/** One entry per mip, each is 6 image indices (+X, -X, +Y, -Y, +Z, -Z). */
+		std::vector<std::array<std::size_t, 6>> specularImages;
+		/** 9 SH coefficients (L00, L1-1, L10, L11, L2-2, L2-1, L20, L21, L22). */
+		std::array<math::nvec3, 9> irradianceCoefficients;
+
+		std::string name;
+	};
+
 	FASTGLTF_EXPORT class Parser;
 
 	FASTGLTF_EXPORT class Asset {
@@ -1813,6 +1838,7 @@ namespace fastgltf {
 		std::vector<PhysicsJoint> physicsJoints;
 		std::vector<Sampler> samplers;
 		std::vector<Scene> scenes;
+		std::vector<ImageBasedLight> imageBasedLights;
 		std::vector<Shape> shapes;
 		std::vector<Skin> skins;
 		std::vector<Texture> textures;
