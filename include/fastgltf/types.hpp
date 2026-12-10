@@ -883,6 +883,12 @@ namespace fastgltf {
 		std::string generator;
 		Version version;
 		optional<Version> minVersion;
+		/**
+		 * The raw JSON of the asset object's extras and extensions, empty when absent.
+		 * The exporter writes them back verbatim, which preserves annotations such as XMP metadata.
+		 */
+		std::string extras;
+		std::string extensions;
 	};
 
 	FASTGLTF_EXPORT struct Camera {
