@@ -230,6 +230,10 @@ namespace fastgltf {
 		 */
 		Scale = 3,
 		Weights = 4,
+		/**
+		 * The target is the KHR_animation_pointer JSON pointer in AnimationChannel::pointer.
+		 */
+		Pointer = 5,
 	};
 
 	FASTGLTF_EXPORT enum class AlphaMode : std::uint8_t {
@@ -845,6 +849,8 @@ namespace fastgltf {
 		std::size_t samplerIndex;
 		optional<std::size_t> nodeIndex;
 		AnimationPath path;
+		// The KHR_animation_pointer target when path is Pointer.
+		std::string pointer;
 	};
 
 	FASTGLTF_EXPORT struct AnimationSampler {

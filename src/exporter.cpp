@@ -513,8 +513,18 @@ void fg::Exporter::impl::writeAnimations(const Asset& asset, simdjson::builder::
 					case fg::AnimationPath::Weights:
 						path = "weights";
 						break;
+					case fg::AnimationPath::Pointer:
+						path = "pointer";
+						break;
 					}
 					builder.append_key_value<"path">(path);
+
+					if (ci->path == fg::AnimationPath::Pointer) {
+						builder.append_comma();
+						auto extensions_obj = scoped_object<"extensions">(builder);
+						auto pointer_obj = scoped_object<"KHR_animation_pointer">(builder);
+						builder.append_key_value<"pointer">(ci->pointer);
+					}
 				}
 			}
 		}
