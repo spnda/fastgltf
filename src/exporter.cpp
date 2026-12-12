@@ -42,14 +42,21 @@ namespace fastgltf::internal {
 		std::array<std::byte, sizeof(BinaryGltfHeader)> bytes {};
 		writeUint32LE(header.magic, &bytes[offsetof(BinaryGltfHeader, magic)]);
 		writeUint32LE(header.version, &bytes[offsetof(BinaryGltfHeader, version)]);
-		writeUint32LE(header.length, &bytes[offsetof(BinaryGltfHeader, length)]);
 		return bytes;
 	}
 
-	inline auto writeBinaryChunk(const BinaryGltfChunk& chunk) noexcept {
-		std::array<std::byte, sizeof(BinaryGltfChunk)> bytes {};
-		writeUint32LE(chunk.chunkLength, &bytes[offsetof(BinaryGltfChunk, chunkLength)]);
-		writeUint32LE(chunk.chunkType, &bytes[offsetof(BinaryGltfChunk, chunkType)]);
+	inline auto writeBinaryChunk(const BinaryGltfChunkV2& chunk) noexcept {
+		std::array<std::byte, sizeof(BinaryGltfChunkV2)> bytes {};
+		writeUint32LE(chunk.chunkLength, &bytes[offsetof(BinaryGltfChunkV2, chunkLength)]);
+		writeUint32LE(chunk.chunkType, &bytes[offsetof(BinaryGltfChunkV2, chunkType)]);
+		return bytes;
+	}
+
+	inline auto writeBinaryChunk(const BinaryGltfChunkV3& chunk) noexcept {
+		std::array<std::byte, sizeof(BinaryGltfChunkV3)> bytes {};
+		writeUint32LE(chunk.chunkType, &bytes[offsetof(BinaryGltfChunkV3, chunkType)]);
+		writeUint32LE(chunk.encoding, &bytes[offsetof(BinaryGltfChunkV3, encoding)]);
+		writeUint64LE(chunk.chunkLength, &bytes[offsetof(BinaryGltfChunkV3, chunkLength)]);
 		return bytes;
 	}
 }
@@ -60,15 +67,18 @@ struct fastgltf::Exporter::impl {
 
 	std::filesystem::path bufferFolder = "";
 	std::filesystem::path imageFolder = "";
+	std::filesystem::path fileFolder = "";
 
 	void* userPointer = nullptr;
 	ExtrasWriteCallback* extrasWriteCallback = nullptr;
 
 	std::vector<std::optional<std::filesystem::path>> bufferPaths;
 	std::vector<std::optional<std::filesystem::path>> imagePaths;
+	std::vector<std::optional<std::filesystem::path>> filePaths;
 
 	void setBufferPath(std::filesystem::path folder);
 	void setImagePath(std::filesystem::path folder);
+	void setFilePath(std::filesystem::path folder);
 	void setExtrasWriteCallback(ExtrasWriteCallback* callback) noexcept;
 	void setUserPointer(void* pointer) noexcept;
 
@@ -78,6 +88,8 @@ struct fastgltf::Exporter::impl {
 	void writeBufferViews(const Asset& asset, simdjson::builder::string_builder& builder);
 	void writeCameras(const Asset& asset, simdjson::builder::string_builder& builder);
 	void writeCollisionFilters(const Asset& asset, simdjson::builder::string_builder& builder);
+	void writeExternalAssets(const Asset& asset, simdjson::builder::string_builder& builder);
+	Error writeFiles(const Asset& asset, simdjson::builder::string_builder& builder);
 	Error writeImages(const Asset& asset, simdjson::builder::string_builder& builder);
 	void writeLights(const Asset& asset, simdjson::builder::string_builder& builder);
 	void writeImageBasedLights(const Asset& asset, simdjson::builder::string_builder& builder);
@@ -96,6 +108,7 @@ struct fastgltf::Exporter::impl {
 
 	std::filesystem::path getBufferFilePath(const Asset& asset, std::size_t index);
 	std::filesystem::path getImageFilePath(const Asset& asset, std::size_t index, MimeType mimeType);
+	std::filesystem::path getFileFilePath(const Asset& asset, std::size_t index);
 
 	Expected<std::string> writeJson(const Asset& asset);
 
@@ -115,12 +128,20 @@ namespace fastgltf {
 		return _impl->imagePaths;
 	}
 
+	std::span<std::optional<std::filesystem::path>> fg::Exporter::getFilePaths() {
+		return _impl->filePaths;
+	}
+
 	void fg::Exporter::setBufferPath(fs::path folder) {
 		_impl->setBufferPath(std::move(folder));
 	}
 
 	void fg::Exporter::setImagePath(fs::path folder) {
 		_impl->setImagePath(std::move(folder));
+	}
+
+	void fg::Exporter::setFilePath(fs::path folder) {
+		_impl->setFilePath(std::move(folder));
 	}
 
 	void fg::Exporter::setExtrasWriteCallback(ExtrasWriteCallback* callback) noexcept {
@@ -381,6 +402,13 @@ void fg::Exporter::impl::setImagePath(fs::path folder) {
 	imageFolder = std::move(folder);
 }
 
+void fg::Exporter::impl::setFilePath(fs::path folder) {
+	if (!folder.is_relative()) {
+		return;
+	}
+	fileFolder = std::move(folder);
+}
+
 void fg::Exporter::impl::setExtrasWriteCallback(ExtrasWriteCallback *callback) noexcept {
 	extrasWriteCallback = callback;
 }
@@ -467,6 +495,10 @@ void fg::Exporter::impl::writeAccessors(const Asset& asset, simdjson::builder::s
 		if (!it->name.empty()) {
 			builder.append_comma();
 			builder.append_key_value<"name">(it->name);
+		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
 		}
 	}
 }
@@ -556,6 +588,10 @@ void fg::Exporter::impl::writeAnimations(const Asset& asset, simdjson::builder::
 			builder.append_comma();
 			builder.append_key_value<"name">(it->name);
 		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
+		}
 	}
 }
 
@@ -643,6 +679,10 @@ fg::Error fg::Exporter::impl::writeBuffers(const Asset& asset, simdjson::builder
 		if (!it->name.empty()) {
 			builder.append_comma();
 			builder.append_key_value<"name">(it->name);
+		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
 		}
 	}
 
@@ -754,6 +794,10 @@ void fg::Exporter::impl::writeBufferViews(const Asset& asset, simdjson::builder:
 			builder.append_comma();
 			builder.append_key_value<"name">(it->name);
 		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
+		}
 	}
 }
 
@@ -824,7 +868,104 @@ void fg::Exporter::impl::writeCameras(const Asset& asset, simdjson::builder::str
 			builder.append_comma();
 			builder.append_key_value<"name">(it->name);
 		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
+		}
 	}
+}
+
+void fg::Exporter::impl::writeExternalAssets(const Asset& asset, simdjson::builder::string_builder& builder) {
+	if (asset.externalAssets.empty())
+		return;
+
+	auto externalAssets = scoped_array<"externalAssets">(builder);
+
+	for (auto it = asset.externalAssets.begin(); it != asset.externalAssets.end(); ++it) {
+		if (it != asset.externalAssets.begin())
+			builder.append_comma();
+
+		auto obj = scoped_object(builder);
+
+		builder.append_key_value<"file">(it->fileIndex);
+
+		if (extrasWriteCallback != nullptr) {
+			auto extras = extrasWriteCallback(uabs(std::distance(asset.externalAssets.begin(), it)), Category::ExternalAssets, userPointer);
+			if (extras.has_value()) {
+				builder.append_comma();
+				append_raw_key_value<"extras">(builder, *extras);
+			}
+		}
+
+		if (!it->name.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"name">(it->name);
+		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
+		}
+	}
+}
+
+fg::Error fg::Exporter::impl::writeFiles(const Asset& asset, simdjson::builder::string_builder& builder) {
+	if (asset.files.empty())
+		return Error::None;
+
+	auto files = scoped_array<"files">(builder);
+
+	for (auto it = asset.files.begin(); it != asset.files.end(); ++it) {
+		if (it != asset.files.begin())
+			builder.append_comma();
+
+		auto obj = scoped_object(builder);
+
+		auto fileIdx = uabs(std::distance(asset.files.begin(), it));
+		const auto writeLocalFile = [&]() {
+			auto path = getFileFilePath(asset, fileIdx);
+			builder.append_key_value<"uri">(fg::normalizeAndFormatPath(path));
+			filePaths.emplace_back(path);
+			return Error::None;
+		};
+		const auto error = std::visit(visitor {
+			[&](auto&) {
+				// Covers BufferView, CustomBuffer, and Fallback, none of which are valid here.
+				return Error::InvalidGltf;
+			},
+			[&](const sources::Array&) { return writeLocalFile(); },
+			[&](const sources::Vector&) { return writeLocalFile(); },
+			[&](const sources::ByteView&) { return writeLocalFile(); },
+			[&](const sources::URI& uri) {
+				builder.append_key_value<"uri">(uri.uri->string());
+				filePaths.emplace_back(std::nullopt);
+				return Error::None;
+			},
+		}, it->data);
+		if (error != Error::None) [[unlikely]]
+			return error;
+
+		builder.append_comma();
+		builder.append_key_value<"mimeType">(it->mimeType);
+
+		if (extrasWriteCallback != nullptr) {
+			auto extras = extrasWriteCallback(fileIdx, Category::Files, userPointer);
+			if (extras.has_value()) {
+				builder.append_comma();
+				append_raw_key_value<"extras">(builder, *extras);
+			}
+		}
+
+		if (!it->name.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"name">(it->name);
+		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
+		}
+	}
+
+	return Error::None;
 }
 
 fg::Error fg::Exporter::impl::writeImages(const Asset& asset, simdjson::builder::string_builder& builder) {
@@ -895,6 +1036,10 @@ fg::Error fg::Exporter::impl::writeImages(const Asset& asset, simdjson::builder:
 		if (!it->name.empty()) {
 			builder.append_comma();
 			builder.append_key_value<"name">(it->name);
+		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
 		}
 	}
 
@@ -1456,6 +1601,10 @@ void fg::Exporter::impl::writeMaterials(const Asset& asset, simdjson::builder::s
 			builder.append_comma();
 			builder.append_key_value<"name">(it->name);
 		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
+		}
 	}
 }
 
@@ -1611,6 +1760,10 @@ void fg::Exporter::impl::writeMeshes(const Asset& asset, simdjson::builder::stri
 			comma();
 			builder.append_key_value<"name">(it->name);
 		}
+		if (!it->uid.empty()) {
+			comma();
+			builder.append_key_value<"uid">(it->uid);
+		}
 	}
 }
 
@@ -1639,6 +1792,10 @@ void fg::Exporter::impl::writeNodes(const Asset& asset, simdjson::builder::strin
 		if (it->skinIndex.has_value()) {
 			comma();
 			builder.append_key_value<"skin">(it->skinIndex.value());
+		}
+		if (it->externalAssetIndex.has_value()) {
+			comma();
+			builder.append_key_value<"externalAsset">(it->externalAssetIndex.value());
 		}
 
 		if (!it->children.empty()) {
@@ -1859,6 +2016,10 @@ void fg::Exporter::impl::writeNodes(const Asset& asset, simdjson::builder::strin
 			comma();
 			builder.append_key_value<"name">(it->name);
 		}
+		if (!it->uid.empty()) {
+			comma();
+			builder.append_key_value<"uid">(it->uid);
+		}
 	}
 }
 
@@ -1905,6 +2066,10 @@ void fg::Exporter::impl::writeSamplers(const Asset& asset, simdjson::builder::st
 			comma();
 			builder.append_key_value<"name">(it->name);
 		}
+		if (!it->uid.empty()) {
+			comma();
+			builder.append_key_value<"uid">(it->uid);
+		}
 	}
 }
 
@@ -1944,6 +2109,10 @@ void fg::Exporter::impl::writeScenes(const Asset& asset, simdjson::builder::stri
 		if (!it->name.empty()) {
 			comma();
 			builder.append_key_value<"name">(it->name);
+		}
+		if (!it->uid.empty()) {
+			comma();
+			builder.append_key_value<"uid">(it->uid);
 		}
 
 		if (it->imageBasedLightIndex.has_value()) {
@@ -1990,6 +2159,10 @@ void fg::Exporter::impl::writeSkins(const Asset& asset, simdjson::builder::strin
 		if (!it->name.empty()) {
 			builder.append_comma();
 			builder.append_key_value<"name">(it->name);
+		}
+		if (!it->uid.empty()) {
+			builder.append_comma();
+			builder.append_key_value<"uid">(it->uid);
 		}
 	}
 }
@@ -2058,6 +2231,10 @@ void fg::Exporter::impl::writeTextures(const Asset& asset, simdjson::builder::st
 		if (!it->name.empty()) {
 			comma();
 			builder.append_key_value<"name">(it->name);
+		}
+		if (!it->uid.empty()) {
+			comma();
+			builder.append_key_value<"uid">(it->uid);
 		}
 	}
 }
@@ -2427,6 +2604,15 @@ fs::path fg::Exporter::impl::getImageFilePath(const Asset& asset, std::size_t in
 	return imageFolder / (std::string(imageName) + std::string(extension));
 }
 
+fs::path fg::Exporter::impl::getFileFilePath(const Asset& asset, std::size_t index) {
+	const auto& file = asset.files[index];
+	const auto extension = internal::getFileExtensionForMime(internal::getMimeTypeFromString(file.mimeType));
+	if (file.name.empty()) {
+		return fileFolder / ("file" + std::to_string(index) + std::string(extension));
+	}
+	return fileFolder / (file.name + std::string(extension));
+}
+
 fg::Expected<std::string> fg::Exporter::impl::writeJson(const Asset &asset) {
 	simdjson::builder::string_builder builder;
 
@@ -2485,6 +2671,15 @@ fg::Expected<std::string> fg::Exporter::impl::writeJson(const Asset &asset) {
 			builder.append_comma();
 			writeCameras(asset, builder);
 		}
+		if (!asset.externalAssets.empty()) {
+			builder.append_comma();
+			writeExternalAssets(asset, builder);
+		}
+		if (!asset.files.empty()) {
+			builder.append_comma();
+			if (const auto error = writeFiles(asset, builder); error != Error::None) [[unlikely]]
+				return error;
+		}
 		if (!asset.images.empty()) {
 			builder.append_comma();
 			if (const auto error = writeImages(asset, builder); error != Error::None) [[unlikely]]
@@ -2537,6 +2732,7 @@ fg::Expected<std::string> fg::Exporter::impl::writeJson(const Asset &asset) {
 fg::Expected<fg::ExportResult<std::string>> fg::Exporter::impl::writeGltfJson(const Asset& asset, ExportOptions _options) {
 	bufferPaths.clear();
 	imagePaths.clear();
+	filePaths.clear();
 	options = _options;
 	exportingBinary = false;
 
@@ -2556,12 +2752,14 @@ fg::Expected<fg::ExportResult<std::string>> fg::Exporter::impl::writeGltfJson(co
 	result.output = std::move(outputString.get());
 	result.bufferPaths = std::move(bufferPaths);
 	result.imagePaths = std::move(imagePaths);
+	result.filePaths = std::move(filePaths);
 	return result;
 }
 
 fg::Expected<fg::ExportResult<std::vector<std::byte>>> fg::Exporter::impl::writeGltfBinary(const Asset& asset, ExportOptions _options) {
 	bufferPaths.clear();
 	imagePaths.clear();
+	filePaths.clear();
 	options = _options;
 	exportingBinary = true;
 
@@ -2575,24 +2773,39 @@ fg::Expected<fg::ExportResult<std::vector<std::byte>>> fg::Exporter::impl::write
 
 	result.bufferPaths = std::move(bufferPaths);
 	result.imagePaths = std::move(imagePaths);
+	result.filePaths = std::move(filePaths);
+
+	const bool binaryFormat3 = [&] {
+		// TODO: Do we want to expose an option to force writing format 3 files?
+		return asset.assetInfo.minVersion.has_value() && asset.assetInfo.minVersion >= Version { 2, 1 };
+	}();
+	const auto chunkAlignment = binaryFormat3 ? 8 : 4;
 
 	// TODO: Add ExportOption enumeration for disabling this?
+	const std::uint64_t maxBufferSize = binaryFormat3
+		? std::numeric_limits<decltype(internal::BinaryGltfChunkV3::chunkLength)>::max()
+		: std::numeric_limits<decltype(internal::BinaryGltfChunkV2::chunkLength)>::max();
 	const bool withEmbeddedBuffer = !asset.buffers.empty() &&
 			// We only support writing Vectors and ByteViews as embedded buffers
 			(std::holds_alternative<sources::Array>(asset.buffers.front().data) ||
 				std::holds_alternative<sources::ByteView>(asset.buffers.front().data) ||
 				std::holds_alternative<sources::Vector>(asset.buffers.front().data)) &&
-			asset.buffers.front().byteLength < std::numeric_limits<decltype(internal::BinaryGltfChunk::chunkLength)>::max();
+			asset.buffers.front().byteLength < maxBufferSize;
 
 	std::size_t binarySize = 0;
-	binarySize += sizeof(internal::BinaryGltfHeader); // glTF header
-	binarySize += sizeof(internal::BinaryGltfChunk) + alignUp(json->size(), 4); // JSON chunk
-	if (withEmbeddedBuffer) {
-		binarySize += sizeof(internal::BinaryGltfChunk) + alignUp(asset.buffers.front().byteLength, 4); // BIN chunk
+	{
+		const std::size_t headerSize = sizeof(internal::BinaryGltfHeader) + (binaryFormat3 ? sizeof(std::uint64_t) : sizeof(std::uint32_t));
+		const std::size_t chunkHeaderSize = binaryFormat3 ? sizeof(internal::BinaryGltfChunkV3) : sizeof(internal::BinaryGltfChunkV2);
+
+		binarySize += headerSize; // glTF header
+		binarySize += chunkHeaderSize + alignUp(json->size(), chunkAlignment); // JSON chunk
+		if (withEmbeddedBuffer) {
+			binarySize += chunkHeaderSize + alignUp(asset.buffers.front().byteLength, chunkAlignment); // BIN chunk
+		}
 	}
 
 	// A GLB is limited to 2^32 bytes since the length field in the file header is a 32-bit integer.
-	if (binarySize >= static_cast<std::size_t>(std::numeric_limits<decltype(internal::BinaryGltfHeader::length)>::max())) {
+	if (!binaryFormat3 && binarySize >= static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
 		return Error::InvalidGLB;
 	}
 
@@ -2605,22 +2818,42 @@ fg::Expected<fg::ExportResult<std::vector<std::byte>>> fg::Exporter::impl::write
 	// Write glTF header
 	internal::BinaryGltfHeader header {};
 	header.magic = internal::binaryGltfHeaderMagic;
-	header.version = 2;
-	header.length = static_cast<std::uint32_t>(binarySize);
+	header.version = binaryFormat3 ? 3 : 2;
 	auto headerBytes = writeBinaryHeader(header);
 	write(headerBytes.data(), headerBytes.size());
 
+	if (header.version == 3) {
+		std::array<std::byte, sizeof(std::uint64_t)> bytes {};
+		internal::writeUint64LE(static_cast<std::uint64_t>(binarySize), bytes.data());
+		write(bytes.data(), bytes.size());
+	} else {
+		std::array<std::byte, sizeof(std::uint32_t)> bytes {};
+		internal::writeUint32LE(static_cast<std::uint32_t>(binarySize), bytes.data());
+		write(bytes.data(), bytes.size());
+	}
+
 	// Write JSON chunk
-	internal::BinaryGltfChunk jsonChunk {};
-	jsonChunk.chunkType = internal::binaryGltfJsonChunkMagic;
-	jsonChunk.chunkLength = static_cast<std::uint32_t>(alignUp(json->size(), 4));
-	auto chunkBytes = writeBinaryChunk(jsonChunk);
-	write(chunkBytes.data(), chunkBytes.size());
+	if (header.version == 3) {
+		internal::BinaryGltfChunkV3 jsonChunk {
+			.chunkType = internal::binaryGltfJsonChunkMagic,
+			.encoding = 0,
+			.chunkLength = static_cast<std::uint64_t>(alignUp(json->size(), chunkAlignment)),
+		};
+		auto chunkBytes = writeBinaryChunk(jsonChunk);
+		write(chunkBytes.data(), chunkBytes.size());
+	} else {
+		internal::BinaryGltfChunkV2 jsonChunk {
+			.chunkLength = static_cast<std::uint32_t>(alignUp(json->size(), chunkAlignment)),
+			.chunkType = internal::binaryGltfJsonChunkMagic,
+		};
+		auto chunkBytes = writeBinaryChunk(jsonChunk);
+		write(chunkBytes.data(), chunkBytes.size());
+	}
 
 	write(json->data(), json->size());
 
-	// 4 bytes padding with space character (0x20)
-	for (std::size_t i = json->size(); i % 4 != 0; ++i) {
+	// 4 or 8 bytes padding with space character (0x20)
+	for (std::size_t i = json->size(); i % chunkAlignment != 0; ++i) {
 		static constexpr std::uint8_t space = 0x20U;
 		write(&space, sizeof space);
 	}
@@ -2629,11 +2862,22 @@ fg::Expected<fg::ExportResult<std::vector<std::byte>>> fg::Exporter::impl::write
 		const auto& buffer = asset.buffers.front();
 
 		// Write BIN chunk
-		internal::BinaryGltfChunk dataChunk {};
-		dataChunk.chunkType = internal::binaryGltfDataChunkMagic;
-		dataChunk.chunkLength = static_cast<std::uint32_t>(alignUp(buffer.byteLength, 4));
-		chunkBytes = writeBinaryChunk(dataChunk);
-		write(chunkBytes.data(), chunkBytes.size());
+		if (header.version == 3) {
+			internal::BinaryGltfChunkV3 dataChunk {
+				.chunkType = internal::binaryGltfDataChunkMagic,
+				.encoding = 0,
+				.chunkLength = static_cast<std::uint64_t>(alignUp(buffer.byteLength, chunkAlignment)),
+			};
+			auto chunkBytes = writeBinaryChunk(dataChunk);
+			write(chunkBytes.data(), chunkBytes.size());
+		} else {
+			internal::BinaryGltfChunkV2 dataChunk {
+				.chunkLength = static_cast<std::uint32_t>(alignUp(buffer.byteLength, chunkAlignment)),
+				.chunkType = internal::binaryGltfDataChunkMagic,
+			};
+			auto chunkBytes = writeBinaryChunk(dataChunk);
+			write(chunkBytes.data(), chunkBytes.size());
+		}
 
 		std::visit(visitor {
 			[](auto&) {},
@@ -2648,8 +2892,8 @@ fg::Expected<fg::ExportResult<std::vector<std::byte>>> fg::Exporter::impl::write
 			},
 		}, buffer.data);
 
-		// 4 bytes padding with zeros
-		for (std::size_t i = buffer.byteLength; i % 4 != 0; ++i) {
+		// 4 or 8 bytes padding with zeros
+		for (std::size_t i = buffer.byteLength; i % chunkAlignment != 0; ++i) {
 			static constexpr std::uint8_t zero = 0x0U;
 			write(&zero, sizeof zero);
 		}
@@ -2722,6 +2966,14 @@ namespace fastgltf {
 			auto& path = result.imagePaths[i];
 			if (path.has_value()) {
 				if (!writeFile(asset.images[i].data, baseFolder, path.value()))
+					return false;
+			}
+		}
+
+		for (std::size_t i = 0; i < asset.files.size(); ++i) {
+			auto& path = result.filePaths[i];
+			if (path.has_value()) {
+				if (!writeFile(asset.files[i].data, baseFolder, path.value()))
 					return false;
 			}
 		}

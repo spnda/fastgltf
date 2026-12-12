@@ -226,6 +226,8 @@ TEST_CASE("string<->enum conversion functions", "[gltf-loader]") {
 		REQUIRE(internal::getMimeTypeString(MimeType::OctetStream) == internal::mimeTypeOctetStream);
 		REQUIRE(internal::getMimeTypeString(MimeType::WEBP) == internal::mimeTypeWebp);
 		REQUIRE(internal::getMimeTypeString(MimeType::AVIF) == internal::mimeTypeAvif);
+		REQUIRE(internal::getMimeTypeString(MimeType::GltfJson) == internal::mimeTypeGltfJson);
+		REQUIRE(internal::getMimeTypeString(MimeType::GltfBinary) == internal::mimeTypeGltfBinary);
 		REQUIRE(internal::getMimeTypeString(MimeType::None) == "");
 
 		REQUIRE(internal::getMimeTypeFromString(internal::mimeTypeJpeg) == MimeType::JPEG);
@@ -236,6 +238,8 @@ TEST_CASE("string<->enum conversion functions", "[gltf-loader]") {
 		REQUIRE(internal::getMimeTypeFromString(internal::mimeTypeOctetStream) == MimeType::OctetStream);
 		REQUIRE(internal::getMimeTypeFromString(internal::mimeTypeWebp) == MimeType::WEBP);
 		REQUIRE(internal::getMimeTypeFromString(internal::mimeTypeAvif) == MimeType::AVIF);
+		REQUIRE(internal::getMimeTypeFromString(internal::mimeTypeGltfJson) == MimeType::GltfJson);
+		REQUIRE(internal::getMimeTypeFromString(internal::mimeTypeGltfBinary) == MimeType::GltfBinary);
 		REQUIRE(internal::getMimeTypeFromString("") == MimeType::None);
 	}
 	SECTION("Combine modes") {

@@ -58,25 +58,56 @@ namespace fastgltf {
 		};
 
 		/** GLBs are always little-endian, meaning we need to read the values accordingly */
-		[[nodiscard]] inline auto readBinaryHeader(GltfDataGetter& getter) noexcept {
+		[[nodiscard]] inline auto readBinaryHeader(GltfDataGetter& getter) {
 			std::array<std::byte, sizeof(BinaryGltfHeader)> bytes {};
 			getter.read(bytes.data(), bytes.size());
 
 			BinaryGltfHeader header {};
 			readUint32LE(header.magic, &bytes[offsetof(BinaryGltfHeader, magic)]);
 			readUint32LE(header.version, &bytes[offsetof(BinaryGltfHeader, version)]);
-			readUint32LE(header.length, &bytes[offsetof(BinaryGltfHeader, length)]);
 			return header;
 		}
 
-		[[nodiscard]] inline auto readBinaryChunk(GltfDataGetter& getter) noexcept {
-			std::array<std::byte, sizeof(BinaryGltfChunk)> bytes {};
-			getter.read(bytes.data(), bytes.size());
+		[[nodiscard]] inline std::uint64_t readBinaryLength(GltfDataGetter& getter, const BinaryGltfHeader& header) {
+			if (header.version == 3) {
+				std::array<std::byte, sizeof(std::uint64_t)> bytes {};
+				getter.read(bytes.data(), bytes.size());
 
-			BinaryGltfChunk chunk {};
-			readUint32LE(chunk.chunkLength, &bytes[offsetof(BinaryGltfChunk, chunkLength)]);
-			readUint32LE(chunk.chunkType, &bytes[offsetof(BinaryGltfChunk, chunkType)]);
-			return chunk;
+				std::uint64_t x;
+				readUint64LE(x, bytes.data());
+				return x;
+			} else {
+				std::array<std::byte, sizeof(std::uint32_t)> bytes {};
+				getter.read(bytes.data(), bytes.size());
+
+				std::uint32_t x;
+				readUint32LE(x, bytes.data());
+				return x;
+			}
+		}
+
+		[[nodiscard]] inline auto readBinaryChunk(GltfDataGetter& getter, const std::uint32_t version) {
+			if (version == 3) {
+				std::array<std::byte, sizeof(BinaryGltfChunkV3)> bytes {};
+				getter.read(bytes.data(), bytes.size());
+
+				BinaryGltfChunkV3 chunk {};
+				readUint32LE(chunk.chunkType, &bytes[offsetof(BinaryGltfChunkV3, chunkType)]);
+				readUint32LE(chunk.encoding, &bytes[offsetof(BinaryGltfChunkV3, encoding)]);
+				readUint64LE(chunk.chunkLength, &bytes[offsetof(BinaryGltfChunkV3, chunkLength)]);
+				return chunk;
+			} else {
+				std::array<std::byte, sizeof(BinaryGltfChunkV2)> bytes {};
+				getter.read(bytes.data(), bytes.size());
+
+				BinaryGltfChunkV2 chunk {};
+				readUint32LE(chunk.chunkLength, &bytes[offsetof(BinaryGltfChunkV2, chunkLength)]);
+				readUint32LE(chunk.chunkType, &bytes[offsetof(BinaryGltfChunkV2, chunkType)]);
+				return BinaryGltfChunkV3 {
+					.chunkType = chunk.chunkType,
+					.chunkLength = chunk.chunkLength,
+				};
+			}
 		}
 	}
 
@@ -664,10 +695,12 @@ void fg::Parser::fillCategories(Category& inputCategories) noexcept {
 	if (hasBit(inputCategories, Category::Scenes))
 		inputCategories |= Category::Nodes;
 	if (hasBit(inputCategories, Category::Nodes))
-		inputCategories |= Category::Cameras | Category::Meshes | Category::Skins;
+		inputCategories |= Category::Cameras | Category::Meshes | Category::Skins | Category::ExternalAssets;
 	if (hasBit(inputCategories, Category::Skins))
 		// Skins needs nodes, nodes needs skins. To counter this circular dep we just redefine what we just wrote above.
-		inputCategories |= Category::Accessors | (Category::Nodes | Category::Cameras | Category::Meshes | Category::Skins);
+		inputCategories |= Category::Accessors | (Category::Nodes | Category::Cameras | Category::Meshes | Category::Skins | Category::ExternalAssets);
+	if (hasBit(inputCategories, Category::ExternalAssets))
+		inputCategories |= Category::Files;
 	if (hasBit(inputCategories, Category::Meshes))
 		inputCategories |= Category::Accessors | Category::Materials;
 	if (hasBit(inputCategories, Category::Materials))
@@ -809,7 +842,7 @@ namespace fastgltf {
 			auto minVersion = detail::parseVersionString(*minVersionString);
 			if (minVersion.has_error())
 				return minVersion.error();
-			if (*minVersion > Version { 2, 0 }) [[unlikely]]
+			if (*minVersion > Version { 2, 1 }) [[unlikely]]
 				return Error::UnsupportedVersion;
 			info.minVersion = *minVersion;
 		}
@@ -911,6 +944,8 @@ fg::Expected<fg::Asset> fg::Parser::parse(internal::JsonObject& rootJson, Catego
 			KEY_SWITCH_CASE(Buffers, buffers)
 			KEY_SWITCH_CASE(BufferViews, bufferViews)
 			KEY_SWITCH_CASE(Cameras, cameras)
+			KEY_SWITCH_CASE(ExternalAssets, externalAssets)
+			KEY_SWITCH_CASE(Files, files)
 			KEY_SWITCH_CASE(Images, images)
 			KEY_SWITCH_CASE(Materials, materials)
 			KEY_SWITCH_CASE(Meshes, meshes)
@@ -1083,10 +1118,10 @@ fg::Error fg::Parser::parseAccessors(internal::JsonArray& accessorsJson, Asset& 
 		const auto error = accessorValue.get_object().for_each<
 			"bufferView", "byteOffset", "componentType", "normalized",
 			"count", "type", "max", "min",
-			"sparse", "name", "extras">(
+			"sparse", "name", "uid", "extras">(
 			accessor.bufferViewIndex, accessor.byteOffset, componentType, accessor.normalized,
 			count, type, max, min,
-			accessor.sparse, accessor.name, extras);
+			accessor.sparse, accessor.name, accessor.uid, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -1192,8 +1227,8 @@ fg::Error fg::Parser::parseAnimations(internal::JsonArray& animationsJson, Asset
 		auto& animation = asset.animations.emplace_back();
 
 		const auto error = animationValue.get_object().for_each<
-			"channels", "samplers", "name", "extras">(
-			animation.channels, animation.samplers, animation.name, extras);
+			"channels", "samplers", "name", "uid", "extras">(
+			animation.channels, animation.samplers, animation.name, animation.uid, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -1236,8 +1271,8 @@ fg::Error fg::Parser::parseBuffers(internal::JsonArray& buffersJson, Asset& asse
 		std::optional<std::string_view> uriString;
 
 		const auto error = bufferValue.get_object().for_each<
-			"uri", "byteLength", "name", "extras">(
-			uriString, byteLength, buffer.name, extras);
+			"uri", "byteLength", "name", "uid", "extras">(
+			uriString, byteLength, buffer.name, buffer.uid, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -1356,9 +1391,9 @@ fg::Error fg::Parser::parseBufferViews(internal::JsonArray& bufferViewsJson, Ass
 
 		const auto error = bufferViewValue.get_object().for_each<
 			"buffer", "byteOffset", "byteLength", "byteStride",
-			"target", "name", "extensions", "extras">(
+			"target", "name", "uid", "extensions", "extras">(
 			buffer, view.byteOffset, byteLength, view.byteStride,
-			view.target, view.name, readExtensions, extras);
+			view.target, view.name, view.uid, readExtensions, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -1437,8 +1472,8 @@ fg::Error fg::Parser::parseCameras(internal::JsonArray& camerasJson, Asset& asse
 		std::optional<Camera::Orthographic> orthographic;
 
 		const auto error = cameraValue.get_object().for_each<
-			"type", "perspective", "orthographic", "name", "extras">(
-			type, perspective, orthographic, camera.name, extras);
+			"type", "perspective", "orthographic", "name", "uid", "extras">(
+			type, perspective, orthographic, camera.name, camera.uid, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -1554,8 +1589,8 @@ fg::Error fg::Parser::parseImages(internal::JsonArray& imagesJson, Asset& asset)
 		optional<std::size_t> bufferViewIndex;
 
 		const auto error = imageValue.get_object().for_each<
-			"uri", "mimeType", "bufferView", "name", "extras">(
-			uriString, mimeType, bufferViewIndex, image.name, extras);
+			"uri", "mimeType", "bufferView", "name", "uid", "extras">(
+			uriString, mimeType, bufferViewIndex, image.name, image.uid, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -1615,6 +1650,92 @@ fg::Error fg::Parser::parseImages(internal::JsonArray& imagesJson, Asset& asset)
 		if (std::holds_alternative<std::monostate>(image.data)) [[unlikely]] {
 			return Error::InvalidGltf;
 		}
+	}
+
+	return Error::None;
+}
+
+fg::Error fg::Parser::parseExternalAssets(internal::JsonArray& externalAssetsJson, Asset& asset) {
+	using namespace simdjson;
+	auto& externalAssets = externalAssetsJson.value;
+
+	if (const auto error = reserveElements(externalAssets, asset.externalAssets);
+		error != Error::None) [[unlikely]]
+		return error;
+
+	for (auto externalAssetValue : externalAssets) {
+		const auto extras = readExtras(config, asset.externalAssets.size(), Category::ExternalAssets);
+
+		auto& externalAsset = asset.externalAssets.emplace_back();
+
+		optional<std::size_t> fileIndex;
+		const auto error = externalAssetValue.get_object().for_each<"file", "name", "uid", "extras">(
+			fileIndex, externalAsset.name, externalAsset.uid, extras);
+		if (error != SUCCESS) [[unlikely]]
+			return toError(error);
+
+		if (!fileIndex) [[unlikely]]
+			return Error::InvalidGltf;
+		externalAsset.fileIndex = *fileIndex;
+	}
+
+	return Error::None;
+}
+
+fg::Error fg::Parser::parseFiles(internal::JsonArray& filesJson, Asset& asset) {
+	using namespace simdjson;
+	auto& files = filesJson.value;
+
+	if (const auto error = reserveElements(files, asset.files); error != Error::None) [[unlikely]]
+		return error;
+
+	for (auto fileValue : files) {
+		const auto extras = readExtras(config, asset.files.size(), Category::Files);
+
+		auto& file = asset.files.emplace_back();
+
+		std::optional<std::string_view> uriString, mimeType;
+		const auto error = fileValue.get_object().for_each<"uri", "mimeType", "name", "uid", "extras">(
+			uriString, mimeType, file.name, file.uid, extras);
+		if (error != SUCCESS) [[unlikely]]
+			return toError(error);
+
+		// Unlike buffers and images, both uri and mimeType are required for files.
+		if (!uriString || !mimeType) [[unlikely]]
+			return Error::InvalidGltf;
+		file.mimeType = *mimeType;
+
+		URIView uriView(*uriString);
+		if (!uriView.valid()) [[unlikely]]
+			return Error::InvalidURI;
+
+		if (uriView.isDataUri()) {
+			auto decoded = decodeDataUri(uriView);
+			if (decoded.has_error()) [[unlikely]]
+				return decoded.error();
+			file.data = std::move(decoded.get());
+		} else if (uriView.isLocalPath() && hasBit(options, Options::LoadExternalFiles)) {
+			auto loaded = loadFileFromUri(uriView);
+			if (loaded.has_error()) [[unlikely]]
+				return loaded.error();
+			file.data = std::move(loaded.get());
+		} else {
+			sources::URI filePath;
+			filePath.fileByteOffset = 0;
+			filePath.uri = uriView;
+			file.data = std::move(filePath);
+		}
+
+		if (std::holds_alternative<std::monostate>(file.data)) [[unlikely]]
+			return Error::InvalidGltf;
+
+		// The declared mimeType is authoritative; stamp it onto the data source too.
+		std::visit([&]<typename T>(T& arg) {
+			if constexpr (is_any_of_v<T, sources::CustomBuffer, sources::BufferView,
+					sources::URI, sources::Array, sources::Vector>) {
+				arg.mimeType = internal::getMimeTypeFromString(*mimeType);
+			}
+		}, file.data);
 	}
 
 	return Error::None;
@@ -1966,12 +2087,12 @@ fg::Error fg::Parser::parseMaterials(internal::JsonArray& materialsJson, Asset& 
 		};
 
 		const auto error = materialValue.get_object().for_each<
-			"name", "pbrMetallicRoughness",
+			"name", "uid", "pbrMetallicRoughness",
 			"normalTexture", "occlusionTexture",
 			"emissiveTexture", "emissiveFactor",
 			"alphaMode", "alphaCutoff", "doubleSided",
 			"extensions", "extras">(
-			material.name, readPbr,
+			material.name, material.uid, readPbr,
 			readTexture(material.normalTexture), readTexture(material.occlusionTexture),
 			readTexture(material.emissiveTexture), material.emissiveFactor,
 			material.alphaMode, material.alphaCutoff, material.doubleSided,
@@ -2156,8 +2277,8 @@ fg::Error fg::Parser::parseMeshes(internal::JsonArray& meshesJson, Asset& asset)
 		};
 
 		const auto error = meshValue.get_object().for_each<
-			"primitives", "weights", "name", "extras">(
-			readPrimitives, mesh.weights, mesh.name, extras);
+			"primitives", "weights", "name", "uid", "extras">(
+			readPrimitives, mesh.weights, mesh.name, mesh.uid, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -2244,10 +2365,10 @@ fg::Error fg::Parser::parseNodes(internal::JsonArray& nodesJson, Asset& asset) {
 		const auto error = nodeValue.get_object().for_each<
 			"camera", "children", "skin", "matrix",
 			"mesh", "rotation", "scale", "translation",
-			"weights", "name", "extensions", "extras">(
+			"weights", "name", "uid", "externalAsset", "extensions", "extras">(
 			node.cameraIndex, node.children, node.skinIndex, matrix,
 			node.meshIndex, trs.rotation, trs.scale, trs.translation,
-			node.weights, node.name, readExtensions, extras);
+			node.weights, node.name, node.uid, node.externalAssetIndex, readExtensions, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -2282,9 +2403,9 @@ fg::Error fg::Parser::parseSamplers(internal::JsonArray& samplersJson, Asset& as
 
 		const auto error = samplerValue.get_object().for_each<
 			"magFilter", "minFilter", "wrapS", "wrapT",
-			"name", "extras">(
+			"name", "uid", "extras">(
 			sampler.magFilter, sampler.minFilter, sampler.wrapS, sampler.wrapT,
-			sampler.name, extras);
+			sampler.name, sampler.uid, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 	}
@@ -2319,8 +2440,8 @@ fg::Error fg::Parser::parseScenes(internal::JsonArray& scenesJson, Asset& asset)
 			return extensions.get_object().for_each<"EXT_lights_image_based">(readImageBasedLight);
 		};
 
-		const auto error = sceneValue.get_object().for_each<"nodes", "name", "extensions", "extras">(
-			scene.nodeIndices, scene.name, readExtensions, extras);
+		const auto error = sceneValue.get_object().for_each<"nodes", "name", "uid", "extensions", "extras">(
+			scene.nodeIndices, scene.name, scene.uid, readExtensions, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 	}
@@ -2341,8 +2462,8 @@ fg::Error fg::Parser::parseSkins(internal::JsonArray& skinsJson, Asset& asset) {
 		auto& skin = asset.skins.emplace_back();
 
 		const auto error = skinValue.get_object().for_each<
-			"inverseBindMatrices", "skeleton", "joints", "name", "extras">(
-			skin.inverseBindMatrices, skin.skeleton, skin.joints, skin.name, extras);
+			"inverseBindMatrices", "skeleton", "joints", "name", "uid", "extras">(
+			skin.inverseBindMatrices, skin.skeleton, skin.joints, skin.name, skin.uid, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 
@@ -2374,8 +2495,8 @@ fg::Error fg::Parser::parseTextures(internal::JsonArray& texturesJson, Asset& as
 		// The index of the sampler used by this texture. When undefined, a sampler with
 		// repeat wrapping and auto filtering SHOULD be used.
 		const auto error = textureValue.get_object().for_each<
-			"sampler", "source", "name", "extensions", "extras">(
-			texture.samplerIndex, texture.imageIndex, texture.name, readExtensions, extras);
+			"sampler", "source", "name", "uid", "extensions", "extras">(
+			texture.samplerIndex, texture.imageIndex, texture.name, texture.uid, readExtensions, extras);
 		if (error != SUCCESS) [[unlikely]]
 			return toError(error);
 	}
@@ -2819,21 +2940,26 @@ fg::Expected<fg::Asset> fg::Parser::loadGltfBinary(GltfDataGetter& data, fs::pat
 	if (header.magic != internal::binaryGltfHeaderMagic) {
 		return Error::InvalidGLB;
 	}
-	if (header.version != 2) {
+	if (header.version != 2 && header.version != 3) {
 		return Error::UnsupportedVersion;
 	}
-	if (header.length > data.totalSize()) {
+
+	auto fileLength = internal::readBinaryLength(data, header);
+	if (fileLength > data.totalSize()) {
 		return Error::InvalidGLB;
 	}
 
 	// The glTF 2 spec specifies that in GLB files the order of chunks is predefined. Specifically,
 	//  1. JSON chunk
 	//  2. BIN chunk (optional)
-	auto jsonChunk = internal::readBinaryChunk(data);
+	auto jsonChunk = internal::readBinaryChunk(data, header.version);
+	const auto jsonChunkHeaderSize = header.version == 3 ? sizeof(internal::BinaryGltfChunkV3) : sizeof(internal::BinaryGltfChunkV2);
 	if (jsonChunk.chunkType != internal::binaryGltfJsonChunkMagic ||
-		jsonChunk.chunkLength > data.totalSize() - sizeof(internal::BinaryGltfHeader) - sizeof(internal::BinaryGltfChunk)) {
+		jsonChunk.chunkLength > data.totalSize() - sizeof(internal::BinaryGltfHeader) - jsonChunkHeaderSize) {
 		return Error::InvalidGLB;
 	}
+	if (jsonChunk.encoding != 0)
+		return Error::UnsupportedVersion;
 
 	// Create a string view of the JSON chunk in the GLB data buffer. The documentation of parse()
 	// says the padding can be initialised to anything, apparently. Therefore, this should work.
@@ -2852,8 +2978,9 @@ fg::Expected<fg::Asset> fg::Parser::loadGltfBinary(GltfDataGetter& data, fs::pat
 	}
 
 	// Is there enough room for another chunk header?
-	if (header.length > (data.bytesRead() + sizeof(internal::BinaryGltfChunk))) {
-		auto binaryChunk = internal::readBinaryChunk(data);
+	const auto chunkSize = header.version == 3 ? sizeof(internal::BinaryGltfChunkV3) : sizeof(internal::BinaryGltfChunkV2);
+	if (fileLength > (data.bytesRead() + chunkSize)) {
+		auto binaryChunk = internal::readBinaryChunk(data, header.version);
 
 		if (binaryChunk.chunkType != internal::binaryGltfDataChunkMagic) {
 			return Error::InvalidGLB;

@@ -11,15 +11,17 @@ add_executable(fastgltf_tests EXCLUDE_FROM_ALL "main.cpp"
         "box_tests.cpp"
         "expected_tests.cpp"
         "extension_tests.cpp"
+        "external_assets_tests.cpp"
         "glb_tests.cpp"
         "gltf_path.hpp"
         "math_tests.cpp"
         "optional_tests.cpp"
         "uri_tests.cpp"
+        "uid_tests.cpp"
         "util_tests.cpp"
         "vector_tests.cpp"
-        "write_tests.cpp"
         "version_tests.cpp"
+        "write_tests.cpp"
 )
 
 target_compile_features(fastgltf_tests PRIVATE ${FASTGLTF_COMPILE_TARGET})
