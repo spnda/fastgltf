@@ -159,6 +159,11 @@ TEST_CASE("Test pretty-print", "[write-tests]") {
 	std::string json = R"({"value":5,"thing":{}})";
 	fastgltf::prettyPrintJson(json);
 	REQUIRE(json == "{\n\t\"value\":5,\n\t\"thing\":{\n\t\t\n\t}\n}");
+
+	// Structural characters inside strings stay as they are, and a string may end with an escaped backslash.
+	std::string strings = R"({"a":"{[,]}\"","b":"c:\\","d":[1,"e"]})";
+	fastgltf::prettyPrintJson(strings);
+	REQUIRE(strings == "{\n\t\"a\":\"{[,]}\\\"\",\n\t\"b\":\"c:\\\\\",\n\t\"d\":[\n\t\t1,\n\t\t\"e\"\n\t]\n}");
 }
 
 TEST_CASE("Test all local models and re-export them", "[write-tests]") {

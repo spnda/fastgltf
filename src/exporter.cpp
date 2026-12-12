@@ -141,46 +141,51 @@ namespace fastgltf {
 } // namespace fastgltf
 
 void fg::prettyPrintJson(std::string& json) {
-	std::size_t i = 0;
+	// Written into a new string: inserting into the input moves its tail for every newline,
+	// which is quadratic in the length of the document.
+	std::string pretty;
+	pretty.reserve(json.size() + json.size() / 2);
 	std::size_t depth = 0;
-	auto insertNewline = [&i, &depth, &json]() {
-		json.insert(i, 1, '\n');
-		json.insert(i + 1, depth, '\t');
-		i += 1 + depth;
+	auto appendNewline = [&pretty, &depth]() {
+		pretty.push_back('\n');
+		pretty.append(depth, '\t');
 	};
 
-	while (i < json.size()) {
+	const std::size_t size = json.size();
+	for (std::size_t i = 0; i < size; ++i) {
 		if (json[i] == '"') {
-			// Skip to the end of the string
-			do {
-				++i;
-				if (json[i] == '"' && json[i - 1] != '\\') {
-					break;
+			// Copy up to the end of the string; an escaped character never ends it
+			const std::size_t begin = i;
+			for (++i; i < size && json[i] != '"'; ++i) {
+				if (json[i] == '\\') {
+					++i;
 				}
-			} while (true);
-			++i; // Skip over the last "
+			}
+			pretty.append(json, begin, i + 1 - begin);
+			continue;
 		}
 
 		switch (json[i]) {
 			case '{': case '[':
 				++depth;
-				++i; // Insert \n after the character
-				insertNewline();
+				pretty.push_back(json[i]);
+				appendNewline(); // Insert \n after the character
 				break;
 			case '}': case ']':
 				--depth;
-				insertNewline();
-				++i; // Insert \n before the character
+				appendNewline(); // Insert \n before the character
+				pretty.push_back(json[i]);
 				break;
 			case ',':
-				++i;  // Insert \n after the character
-				insertNewline();
+				pretty.push_back(json[i]);
+				appendNewline(); // Insert \n after the character
 				break;
 			default:
-				++i;
+				pretty.push_back(json[i]);
 				break;
 		}
 	}
+	json = std::move(pretty);
 }
 
 namespace fastgltf {
