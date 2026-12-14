@@ -129,6 +129,17 @@ fg::Error fg::validate(const Asset& asset) {
 			const auto& valueView = asset.bufferViews[accessor.sparse->valuesBufferView];
 			if (valueView.byteStride || valueView.target)
 				return Error::InvalidGltf;
+
+			const auto indexSize = getElementByteSize(AccessorType::Scalar, accessor.sparse->indexComponentType);
+			const auto valueSize = getElementByteSize(accessor.type, accessor.componentType);
+			if (indexSize == 0 || valueSize == 0)
+				return Error::InvalidGltf;
+			if (accessor.sparse->indicesByteOffset > indicesView.byteLength ||
+				accessor.sparse->count > (indicesView.byteLength - accessor.sparse->indicesByteOffset) / indexSize)
+				return Error::InvalidGltf;
+			if (accessor.sparse->valuesByteOffset > valueView.byteLength ||
+				accessor.sparse->count > (valueView.byteLength - accessor.sparse->valuesByteOffset) / valueSize)
+				return Error::InvalidGltf;
 		}
 	}
 
