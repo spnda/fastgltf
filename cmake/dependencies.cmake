@@ -89,8 +89,15 @@ else()
 
         # create a static library for simdjson in the fastgltf "namespace"
         add_library(fastgltf_simdjson STATIC "${FASTGLTF_SIMDJSON_DL_DIR}/simdjson.cpp")
-        fastgltf_compiler_flags(fastgltf_simdjson)
-        target_include_directories(fastgltf_simdjson PUBLIC
+        if (MINGW AND
+            CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
+            CMAKE_CXX_COMPILER_VERSION VERSION_LESS 17)
+            # https://github.com/simdjson/simdjson/issues/1963
+            # https://gcc.gnu.org/bugzilla/show_bug.cgi?id=54412
+            target_compile_options(fastgltf_simdjson PRIVATE
+                $<$<CONFIG:DEBUG>:-Og>)
+        endif()
+        target_include_directories(fastgltf_simdjson SYSTEM PUBLIC
                 $<BUILD_INTERFACE:${FASTGLTF_SIMDJSON_DL_DIR}>
                 $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/fastgltf/simdjson>)
         target_compile_features(fastgltf_simdjson PUBLIC ${FASTGLTF_COMPILE_TARGET})
@@ -125,8 +132,7 @@ else()
         message(STATUS "fastgltf: Found local simdutf (${FASTGLTF_SIMDUTF_HEADER_VERSION})")
 
         add_library(fastgltf_simdutf STATIC "${FASTGLTF_SIMDUTF_DL_DIR}/simdutf.cpp")
-        fastgltf_compiler_flags(fastgltf_simdutf)
-        target_include_directories(fastgltf_simdutf PUBLIC
+        target_include_directories(fastgltf_simdutf SYSTEM PUBLIC
                 $<BUILD_INTERFACE:${FASTGLTF_SIMDUTF_DL_DIR}>
                 $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/fastgltf/simdutf>)
         target_compile_features(fastgltf_simdutf PUBLIC ${FASTGLTF_COMPILE_TARGET})

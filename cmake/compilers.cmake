@@ -21,12 +21,6 @@ macro(fastgltf_compiler_flags TARGET)
                 -Wextra -Wundef -Wmissing-declarations -Wextra-semi
             )
 
-            if (MINGW AND CMAKE_CXX_COMPILER_VERSION LESS 17)
-                # Issue with MinGW that's fixed in gcc 17
-                # https://gcc.gnu.org/bugzilla/show_bug.cgi?id=54412
-                target_compile_options(${TARGET} PRIVATE $<$<CONFIG:DEBUG>:-Og>)
-            endif()
-
             # https://github.com/simdjson/simdjson/blob/master/doc/basics.md#performance-tips
             target_compile_options(${TARGET} PRIVATE $<$<CONFIG:RELEASE>:-DNDEBUG>)
         endif()
