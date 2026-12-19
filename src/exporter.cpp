@@ -2449,6 +2449,12 @@ fg::Expected<fg::ExportResult<std::vector<std::byte>>> fg::Exporter::impl::write
 	options = _options;
 	exportingBinary = true;
 
+	if (hasBit(options, ExportOptions::ValidateAsset)) {
+		if (const auto validation = validate(asset); validation != Error::None) {
+			return validation;
+		}
+	}
+
 	options &= (~ExportOptions::PrettyPrintJson);
 
 	ExportResult<std::vector<std::byte>> result;
