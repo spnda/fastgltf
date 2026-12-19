@@ -76,6 +76,15 @@ template<>
 struct ElementTraits<DirectX::PackedVector::XMUSHORT4> : ElementTraitsBase<DirectX::PackedVector::XMUSHORT4, AccessorType::Vec4, std::uint16_t> {};
 
 template<>
+struct ElementTraits<DirectX::XMINT2> : ElementTraitsBase<DirectX::XMINT2, AccessorType::Vec2, std::int32_t> {};
+
+template<>
+struct ElementTraits<DirectX::XMINT3> : ElementTraitsBase<DirectX::XMINT3, AccessorType::Vec3, std::int32_t> {};
+
+template<>
+struct ElementTraits<DirectX::XMINT4> : ElementTraitsBase<DirectX::XMINT4, AccessorType::Vec4, std::int32_t> {};
+
+template<>
 struct ElementTraits<DirectX::XMUINT2> : ElementTraitsBase<DirectX::XMUINT2, AccessorType::Vec2, std::uint32_t> {};
 
 template<>

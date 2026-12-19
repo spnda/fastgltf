@@ -679,7 +679,7 @@ namespace fastgltf::math {
 
 	public:
 		/** Initialises a identity matrix with a specified value. */
-		constexpr explicit mat(T value = T(1)) noexcept {
+		constexpr explicit mat(T value = static_cast<T>(1.0f)) noexcept {
 			for (std::size_t i = 0U; i < fastgltf::min(N, M); ++i)
 				_data[i][i] = value;
 		}
@@ -710,7 +710,7 @@ namespace fastgltf::math {
 		/** Creates a larger matrix from a smaller one, while initializing the new components to identity  */
 		template <std::size_t Q, std::size_t P>
 		requires (Q < N && P < M)
-		constexpr explicit mat(const mat<T, Q, P>& other) noexcept : mat(T(1)) {
+		constexpr explicit mat(const mat<T, Q, P>& other) noexcept : mat(static_cast<T>(1.0f)) {
 			for (std::size_t i = 0; i < other.columns(); ++i)
 				(*this).col(i) = vec<T, N>(other.col(i));
 		}
@@ -805,7 +805,7 @@ namespace fastgltf::math {
 		template <std::size_t P, std::size_t Q>
 		requires (M == P)
 		constexpr auto operator*(const mat<T, P, Q>& other) const noexcept {
-			mat<T, N, Q> ret(0.f);
+			mat<T, N, Q> ret(static_cast<T>(0.0f));
 			for (std::size_t i = 0; i < other.columns(); ++i)
 				for (std::size_t j = 0; j < rows(); ++j)
 					for (std::size_t k = 0; k < columns(); ++k)

@@ -37,68 +37,15 @@
 
 namespace fastgltf {
 
-template<>
-struct ElementTraits<glm::vec2> : ElementTraitsBase<glm::vec2, AccessorType::Vec2, float> {};
+template <glm::length_t N, typename T, glm::qualifier Q>
+requires isComponentType<T> && (2 <= N) && (N <= 4)
+struct ElementTraits<glm::vec<N, T, Q>> : ElementTraitsBase<
+	glm::vec<N, T, Q>, N == 2 ? AccessorType::Vec2 : (N == 3) ? AccessorType::Vec3 : AccessorType::Vec4, T> {};
 
-template<>
-struct ElementTraits<glm::vec3> : ElementTraitsBase<glm::vec3, AccessorType::Vec3, float> {};
-
-template<>
-struct ElementTraits<glm::vec4> : ElementTraitsBase<glm::vec4, AccessorType::Vec4, float> {};
-
-template<>
-struct ElementTraits<glm::i8vec2> : ElementTraitsBase<glm::i8vec2, AccessorType::Vec2, std::int8_t> {};
-
-template<>
-struct ElementTraits<glm::i8vec3> : ElementTraitsBase<glm::i8vec3, AccessorType::Vec3, std::int8_t> {};
-
-template<>
-struct ElementTraits<glm::i8vec4> : ElementTraitsBase<glm::i8vec4, AccessorType::Vec4, std::int8_t> {};
-
-template<>
-struct ElementTraits<glm::u8vec2> : ElementTraitsBase<glm::u8vec2, AccessorType::Vec2, std::uint8_t> {};
-
-template<>
-struct ElementTraits<glm::u8vec3> : ElementTraitsBase<glm::u8vec3, AccessorType::Vec3, std::uint8_t> {};
-
-template<>
-struct ElementTraits<glm::u8vec4> : ElementTraitsBase<glm::u8vec4, AccessorType::Vec4, std::uint8_t> {};
-
-template<>
-struct ElementTraits<glm::i16vec2> : ElementTraitsBase<glm::i16vec2, AccessorType::Vec2, std::int16_t> {};
-
-template<>
-struct ElementTraits<glm::i16vec3> : ElementTraitsBase<glm::i16vec3, AccessorType::Vec3, std::int16_t> {};
-
-template<>
-struct ElementTraits<glm::i16vec4> : ElementTraitsBase<glm::i16vec4, AccessorType::Vec4, std::int16_t> {};
-
-template<>
-struct ElementTraits<glm::u16vec2> : ElementTraitsBase<glm::u16vec2, AccessorType::Vec2, std::uint16_t> {};
-
-template<>
-struct ElementTraits<glm::u16vec3> : ElementTraitsBase<glm::u16vec3, AccessorType::Vec3, std::uint16_t> {};
-
-template<>
-struct ElementTraits<glm::u16vec4> : ElementTraitsBase<glm::u16vec4, AccessorType::Vec4, std::uint16_t> {};
-
-template<>
-struct ElementTraits<glm::u32vec2> : ElementTraitsBase<glm::u32vec2, AccessorType::Vec2, std::uint32_t> {};
-
-template<>
-struct ElementTraits<glm::u32vec3> : ElementTraitsBase<glm::u32vec3, AccessorType::Vec3, std::uint32_t> {};
-
-template<>
-struct ElementTraits<glm::u32vec4> : ElementTraitsBase<glm::u32vec4, AccessorType::Vec4, std::uint32_t> {};
-
-template<>
-struct ElementTraits<glm::mat2> : ElementTraitsBase<glm::mat2, AccessorType::Mat2, float> {};
-
-template<>
-struct ElementTraits<glm::mat3> : ElementTraitsBase<glm::mat3, AccessorType::Mat3, float> {};
-
-template<>
-struct ElementTraits<glm::mat4> : ElementTraitsBase<glm::mat4, AccessorType::Mat4, float> {};
+template <glm::length_t N, typename T, glm::qualifier Q>
+requires isComponentType<T> && (2 <= N) && (N <= 4)
+struct ElementTraits<glm::mat<N, N, T, Q>> : ElementTraitsBase<
+	glm::mat<N, N, T, Q>, N == 2 ? AccessorType::Mat2 : (N == 3) ? AccessorType::Mat3 : AccessorType::Mat4, T> {};
 
 } // namespace fastgltf
 
