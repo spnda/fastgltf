@@ -16,5 +16,6 @@ endfunction()
 
 file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/artifacts)
 
+fastgltf_add_fuzzer(accessor_fuzzer)
 fastgltf_add_fuzzer(gltf_fuzzer)
 fastgltf_add_fuzzer(uri_fuzzer)

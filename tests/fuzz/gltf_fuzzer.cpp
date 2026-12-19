@@ -7,7 +7,7 @@
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_t size) {
 	auto buffer = fastgltf::GltfDataBuffer::FromBytes(
 		reinterpret_cast<const std::byte*>(data), size);
-	FUZZ_CHECK(buffer.has_value()); // This should not fail unless OOM
+	FUZZ_CHECK_OK(buffer); // This should not fail unless OOM
 
 	constexpr auto fuzzable_options =
 		fastgltf::Options::AllowDouble |
@@ -24,8 +24,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_
 
 	auto exported_data = fastgltf::GltfDataBuffer::FromBytes(
 		reinterpret_cast<const std::byte*>(exported->output.data()), exported->output.size());
+	FUZZ_CHECK_OK(exported_data);
 	auto reparsed = fastgltf::Parser(all_extensions).loadGltfJson(exported_data.get(), {}, fuzzable_options);
-	FUZZ_CHECK(reparsed.has_value()); // Otherwise the parser, exporter, or validator should've failed.
+	FUZZ_CHECK_OK(reparsed); // Otherwise the parser, exporter, or validator should've failed.
 
 	return 0;
 }
