@@ -574,7 +574,7 @@ public:
 
 	AccessorIterator(const IterableAccessor<ElementType, BufferDataAdapter>* accessor, std::size_t idx = 0)
 			: accessor(accessor), idx(idx) {
-		if (accessor->accessor.sparse.has_value()) {
+		if (accessor->accessor.sparse.has_value() && accessor->accessor.sparse->count > 0) {
 			// Get the first sparse index.
 			nextSparseIndex = internal::getAccessorElementAt<std::uint32_t>(
 				accessor->indexComponentType,
@@ -611,7 +611,7 @@ public:
 	}
 
 	[[nodiscard]] ElementType operator*() const noexcept {
-		if (accessor->accessor.sparse.has_value()) {
+		if (accessor->accessor.sparse.has_value() && accessor->accessor.sparse->count > 0) {
 			if (idx == nextSparseIndex) {
 				// Get the sparse value for this index
 				auto value = internal::getAccessorElementAt<ElementType>(
@@ -630,6 +630,8 @@ public:
 			}
 		}
 
+		if (!accessor->accessor.bufferViewIndex.has_value())
+			return ElementType {};
 		return internal::getAccessorElementAt<ElementType>(accessor->componentType,
 														   &accessor->bufferBytes[idx * accessor->stride],
 														   accessor->accessor.normalized);
@@ -664,12 +666,14 @@ public:
 		assert(accessor.type == ElementTraits<ElementType>::type && "The destination type needs to have the same AccessorType as the accessor.");
 		componentType = accessor.componentType;
 
-		const auto& view = asset.bufferViews[*accessor.bufferViewIndex];
-		stride = view.byteStride ? *view.byteStride : getElementByteSize(accessor.type, accessor.componentType);
+		if (accessor.bufferViewIndex.has_value()) {
+			const auto& view = asset.bufferViews[*accessor.bufferViewIndex];
+			stride = view.byteStride ? *view.byteStride : getElementByteSize(accessor.type, accessor.componentType);
 
-		bufferBytes = adapter(asset, *accessor.bufferViewIndex).subspan(accessor.byteOffset);
+			bufferBytes = adapter(asset, *accessor.bufferViewIndex).subspan(accessor.byteOffset);
+		}
 
-		if (accessor.sparse.has_value()) {
+		if (accessor.sparse.has_value() && accessor.sparse->count > 0) {
 			indicesBytes = adapter(asset, accessor.sparse->indicesBufferView).subspan(accessor.sparse->indicesByteOffset);
 
 			indexStride = getElementByteSize(AccessorType::Scalar, accessor.sparse->indexComponentType);
@@ -708,7 +712,7 @@ ElementType getAccessorElement(const Asset& asset, const Accessor& accessor, siz
 
 	assert(accessor.type == Traits::type && "The destination type needs to have the same AccessorType as the accessor.");
 
-	if (accessor.sparse) {
+	if (accessor.sparse && accessor.sparse->count > 0) {
 		auto indicesBytes = adapter(asset, accessor.sparse->indicesBufferView).subspan(accessor.sparse->indicesByteOffset);
 
 		auto valuesBytes = adapter(asset, accessor.sparse->valuesBufferView).subspan(accessor.sparse->valuesByteOffset);
