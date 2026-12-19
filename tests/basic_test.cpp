@@ -998,3 +998,112 @@ TEST_CASE("Reject glTFs with invalid enum values", "[gltf-loader][optional-tests
 	REQUIRE(asset.has_error());
 	CHECK(asset.error() == fastgltf::Error::InvalidGltf);
 }
+
+TEST_CASE("Validate sparse accessor bounds and indices", "[gltf-loader]") {
+	using namespace fastgltf;
+
+	Asset asset;
+	{
+		// Bytes [0, 4): strictly ascending uint16_t indices {0, 2}. Bytes [4, 12): two float values.
+		std::vector<std::byte> bytes(12, std::byte { 0 });
+		bytes[2] = std::byte { 2 };
+		asset.buffers.push_back(Buffer {
+			.byteLength = bytes.size(),
+			.data = sources::Vector { .bytes = std::move(bytes) },
+		});
+	}
+	asset.bufferViews.push_back(BufferView {
+		.bufferIndex = 0,
+		.byteOffset = 0,
+		.byteLength = 4,
+	});
+	asset.bufferViews.push_back(BufferView {
+		.bufferIndex = 0,
+		.byteOffset = 4,
+		.byteLength = 8,
+	});
+	asset.accessors.push_back(Accessor {
+		.count = 4,
+		.type = AccessorType::Scalar,
+		.componentType = ComponentType::Float,
+		.sparse = SparseAccessor {
+			.count = 2,
+			.indicesBufferView = 0,
+			.indicesByteOffset = 0,
+			.valuesBufferView = 1,
+			.valuesByteOffset = 0,
+			.indexComponentType = ComponentType::UnsignedShort,
+		},
+	});
+	auto& bytes = std::get<sources::Vector>(asset.buffers[0].data).bytes;
+
+	SECTION("Valid sparse accessor") {
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::None);
+		CHECK(validate(asset) == Error::None);
+	}
+	SECTION("Zero sparse count") {
+		asset.accessors[0].sparse->count = 0;
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::InvalidGltf);
+	}
+	SECTION("Sparse count exceeds accessor count") {
+		asset.accessors[0].sparse->count = 5;
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::InvalidGltf);
+	}
+	SECTION("Invalid sparse index component types") {
+		const auto type = GENERATE(
+			ComponentType::Byte,
+			ComponentType::Short,
+			ComponentType::Int,
+			ComponentType::Int64,
+			ComponentType::UnsignedInt64,
+			ComponentType::HalfFloat,
+			ComponentType::Float,
+			ComponentType::Double);
+		asset.accessors[0].sparse->indexComponentType = type;
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::InvalidGltf);
+	}
+	SECTION("Short backing buffer for sparse view") {
+		bytes.resize(2);
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::InvalidGltf);
+	}
+	SECTION("Sparse view too short for sparse count") {
+		// Halving either view leaves room for only one of the two sparse entries.
+		const auto view = GENERATE(as<std::size_t> {}, 0, 1);
+		CAPTURE(view);
+		asset.bufferViews[view].byteLength /= 2;
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::InvalidGltf);
+	}
+	SECTION("Sparse view with byteStride or target") {
+		const auto view = GENERATE(as<std::size_t> {}, 0, 1);
+		const auto setStride = GENERATE(true, false);
+		CAPTURE(view, setStride);
+		if (setStride)
+			asset.bufferViews[view].byteStride = 4;
+		else
+			asset.bufferViews[view].target = BufferTarget::ArrayBuffer;
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::InvalidGltf);
+	}
+	SECTION("Misaligned sparse indices byteOffset") {
+		// Indices read from offset 1 are {0, 2}: in range and ascending, so only alignment fails.
+		bytes[2] = std::byte { 0 };
+		bytes[3] = std::byte { 2 };
+		asset.bufferViews[0].byteLength = 5;
+		asset.accessors[0].sparse->indicesByteOffset = 1;
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::None);
+		CHECK(validate(asset) == Error::InvalidGltf);
+	}
+	SECTION("Unsorted or duplicate sparse indices") {
+		// Duplicates have to be rejected too: indices must be strictly ascending.
+		const auto [first, second] = GENERATE(table<int, int>({ { 2, 1 }, { 2, 2 } }));
+		CAPTURE(first, second);
+		bytes[0] = static_cast<std::byte>(first);
+		bytes[2] = static_cast<std::byte>(second);
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::None);
+		CHECK(validate(asset) == Error::InvalidGltf);
+	}
+	SECTION("Out-of-range sparse index") {
+		bytes[2] = std::byte { 4 };
+		CHECK(validateAccessorBounds(asset, asset.accessors[0]) == Error::None);
+		CHECK(validate(asset) == Error::InvalidGltf);
+	}
+}

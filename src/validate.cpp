@@ -25,9 +25,42 @@
  */
 
 #include <fastgltf/core.hpp>
+#include <fastgltf/tools.hpp>
 #include <fastgltf/types.hpp>
 
 namespace fg = fastgltf;
+
+namespace {
+	std::size_t getLoadedOrDeclaredBufferSize(const fg::Buffer& buffer) {
+		const auto bytes = fg::internal::getLoadedBufferBytes(buffer.data);
+		return bytes ? bytes->size() : buffer.byteLength;
+	}
+
+	constexpr bool isValidSparseIndexType(const fg::ComponentType type) noexcept {
+		return type == fg::ComponentType::UnsignedByte ||
+			type == fg::ComponentType::UnsignedShort ||
+			type == fg::ComponentType::UnsignedInt;
+	}
+
+	fg::Error validateBufferViewRange(const fg::Asset& asset, const std::size_t bufferViewIndex) {
+		if (bufferViewIndex >= asset.bufferViews.size()) [[unlikely]]
+			return fg::Error::InvalidGltf;
+
+		const auto& bufferView = asset.bufferViews[bufferViewIndex];
+		if (bufferView.byteLength < 1) [[unlikely]]
+			return fg::Error::InvalidGltf;
+
+		if (bufferView.bufferIndex >= asset.buffers.size()) [[unlikely]]
+			return fg::Error::InvalidGltf;
+
+		const auto bufferSize = getLoadedOrDeclaredBufferSize(asset.buffers[bufferView.bufferIndex]);
+		if (bufferView.byteOffset > bufferSize ||
+			bufferView.byteLength > bufferSize - bufferView.byteOffset) [[unlikely]]
+			return fg::Error::InvalidGltf;
+
+		return fg::Error::None;
+	}
+} // namespace
 
 fg::Error fg::validate(const Asset& asset) {
 	auto isExtensionRequired = [&used = asset.extensionsRequired](const std::string_view extension) {
@@ -116,30 +149,34 @@ fg::Error fg::validate(const Asset& asset) {
 		}
 
 		if (accessor.sparse) {
-			if (accessor.sparse->indicesBufferView >= asset.bufferViews.size())
+			const auto& sparse = *accessor.sparse;
+			const auto& indicesView = asset.bufferViews[sparse.indicesBufferView];
+			const auto& valueView = asset.bufferViews[sparse.valuesBufferView];
+
+			const auto indexComponentSize = getComponentByteSize(sparse.indexComponentType);
+			if (sparse.indicesByteOffset % indexComponentSize != 0 ||
+				(sparse.indicesByteOffset + indicesView.byteOffset) % indexComponentSize != 0)
 				return Error::InvalidGltf;
 
-			const auto& indicesView = asset.bufferViews[accessor.sparse->indicesBufferView];
-			if (indicesView.byteStride || indicesView.target)
+			const auto valueComponentSize = getComponentByteSize(accessor.componentType);
+			if (sparse.valuesByteOffset % valueComponentSize != 0 ||
+				(sparse.valuesByteOffset + valueView.byteOffset) % valueComponentSize != 0)
 				return Error::InvalidGltf;
 
-			if (accessor.sparse->valuesBufferView >= asset.bufferViews.size())
-				return Error::InvalidGltf;
-
-			const auto& valueView = asset.bufferViews[accessor.sparse->valuesBufferView];
-			if (valueView.byteStride || valueView.target)
-				return Error::InvalidGltf;
-
-			const auto indexSize = getElementByteSize(AccessorType::Scalar, accessor.sparse->indexComponentType);
-			const auto valueSize = getElementByteSize(accessor.type, accessor.componentType);
-			if (indexSize == 0 || valueSize == 0)
-				return Error::InvalidGltf;
-			if (accessor.sparse->indicesByteOffset > indicesView.byteLength ||
-				accessor.sparse->count > (indicesView.byteLength - accessor.sparse->indicesByteOffset) / indexSize)
-				return Error::InvalidGltf;
-			if (accessor.sparse->valuesByteOffset > valueView.byteLength ||
-				accessor.sparse->count > (valueView.byteLength - accessor.sparse->valuesByteOffset) / valueSize)
-				return Error::InvalidGltf;
+			if (const auto loadedBytes = fg::internal::getLoadedBufferBytes(asset.buffers[indicesView.bufferIndex].data)) {
+				const auto indexSize = getElementByteSize(AccessorType::Scalar, sparse.indexComponentType);
+				const auto indicesBytes = loadedBytes->subspan(
+					indicesView.byteOffset + sparse.indicesByteOffset,
+					sparse.count * indexSize);
+				std::uint32_t prevIndex = 0;
+				for (std::size_t i = 0; i < sparse.count; ++i) {
+					const auto index = fg::internal::getAccessorElementAt<std::uint32_t>(
+						sparse.indexComponentType, indicesBytes.data() + i * indexSize);
+					if (index >= accessor.count || (i > 0 && index <= prevIndex))
+						return Error::InvalidGltf;
+					prevIndex = index;
+				}
+			}
 		}
 	}
 
@@ -726,17 +763,6 @@ fg::Error fg::validate(const Asset& asset) {
 	return Error::None;
 }
 
-namespace {
-	std::size_t getBufferSize(const fg::Buffer& buffer) {
-		return std::visit(fg::visitor {
-			[&](const auto&) { return buffer.byteLength; },
-			[](const fg::sources::Array& array) { return array.bytes.size_bytes(); },
-			[](const fg::sources::Vector& vec) { return vec.bytes.size(); },
-			[](const fg::sources::ByteView& bv) { return bv.bytes.size(); },
-		}, buffer.data);
-	}
-}
-
 fg::Error fg::validateAccessorBounds(const Asset& asset, const Accessor& accessor) {
 	if (accessor.count < 1) [[unlikely]]
 		return Error::InvalidGltf;
@@ -746,13 +772,11 @@ fg::Error fg::validateAccessorBounds(const Asset& asset, const Accessor& accesso
 		return Error::InvalidGltf;
 
 	if (accessor.bufferViewIndex.has_value()) {
-		if (*accessor.bufferViewIndex >= asset.bufferViews.size()) [[unlikely]]
-			return Error::InvalidGltf;
+		if (const auto error = validateBufferViewRange(asset, *accessor.bufferViewIndex);
+			error != Error::None) [[unlikely]]
+			return error;
 
 		const auto& bufferView = asset.bufferViews[*accessor.bufferViewIndex];
-
-		if (bufferView.byteLength < 1) [[unlikely]]
-			return Error::InvalidGltf;
 
 		if (bufferView.byteStride.has_value() &&
 				(*bufferView.byteStride < 4U ||
@@ -768,13 +792,39 @@ fg::Error fg::validateAccessorBounds(const Asset& asset, const Accessor& accesso
 		if (accessor.count - 1 >
 			(bufferView.byteLength - accessor.byteOffset - elementSize) / stride) [[unlikely]]
 			return Error::InvalidGltf;
+	}
 
-		if (bufferView.bufferIndex >= asset.buffers.size()) [[unlikely]]
+	if (accessor.sparse.has_value()) {
+		const auto& sparse = *accessor.sparse;
+		if (sparse.count < 1 || sparse.count > accessor.count) [[unlikely]]
 			return Error::InvalidGltf;
 
-		const auto bufferSize = getBufferSize(asset.buffers[bufferView.bufferIndex]);
-		if (bufferView.byteOffset > bufferSize ||
-			bufferView.byteLength > bufferSize - bufferView.byteOffset) [[unlikely]]
+		if (!isValidSparseIndexType(sparse.indexComponentType)) [[unlikely]]
+			return Error::InvalidGltf;
+
+		if (const auto error = validateBufferViewRange(asset, sparse.indicesBufferView);
+			error != Error::None) [[unlikely]]
+			return error;
+
+		const auto& indicesView = asset.bufferViews[sparse.indicesBufferView];
+		if (indicesView.byteStride || indicesView.target) [[unlikely]]
+			return Error::InvalidGltf;
+
+		if (const auto error = validateBufferViewRange(asset, sparse.valuesBufferView);
+			error != Error::None) [[unlikely]]
+			return error;
+
+		const auto& valueView = asset.bufferViews[sparse.valuesBufferView];
+		if (valueView.byteStride || valueView.target) [[unlikely]]
+			return Error::InvalidGltf;
+
+		const auto indexSize = getElementByteSize(AccessorType::Scalar, sparse.indexComponentType);
+		if (sparse.indicesByteOffset > indicesView.byteLength ||
+			sparse.count > (indicesView.byteLength - sparse.indicesByteOffset) / indexSize) [[unlikely]]
+			return Error::InvalidGltf;
+
+		if (sparse.valuesByteOffset > valueView.byteLength ||
+			sparse.count > (valueView.byteLength - sparse.valuesByteOffset) / elementSize) [[unlikely]]
 			return Error::InvalidGltf;
 	}
 
