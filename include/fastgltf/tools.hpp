@@ -466,6 +466,26 @@ ElementType getAccessorElementAt(ComponentType componentType, const std::byte* b
 	}
 }
 
+// 5.1.1. accessor.bufferView
+// "The index of the buffer view. When undefined, the accessor MUST be initialized with zeros; sparse
+// property or extensions MAY override zeros with actual values."
+// Default-constructing ElementType{} is not sufficient because types like math::mat and math::quat
+// default-construct to identity.
+template <typename ElementType>
+requires Element<ElementType>
+constexpr ElementType zeroElement() noexcept {
+	if constexpr (std::is_trivially_copyable_v<ElementType>) {
+		return std::bit_cast<ElementType>(std::array<std::byte, sizeof(ElementType)> {});
+	} else {
+		// Zero bytes laid out as an UnsignedByte element, so matrix column padding is included.
+		constexpr auto accessorType = ElementTraits<ElementType>::type;
+		constexpr auto byteSize = getElementByteSize(accessorType, ComponentType::UnsignedByte);
+		constexpr std::array<std::byte, byteSize> zeros {};
+		return convertAccessorElement<ElementType, std::uint8_t>(
+			zeros.data(), false, std::make_index_sequence<getNumComponents(accessorType)> {});
+	}
+}
+
 // Performs a binary search for the index into the sparse index list whose value matches the desired index
 template <typename ElementType>
 bool findSparseIndex(const std::byte* indices, std::size_t indexCount, std::size_t desiredIndex,
@@ -616,7 +636,7 @@ public:
 		}
 
 		if (!accessor->accessor.bufferViewIndex.has_value())
-			return ElementType {};
+			return internal::zeroElement<ElementType>();
 		return internal::getAccessorElementAt<ElementType>(accessor->componentType,
 														   &accessor->bufferBytes[idx * accessor->stride],
 														   accessor->accessor.normalized);
@@ -718,11 +738,7 @@ ElementType getAccessorElement(const Asset& asset, const Accessor& accessor, siz
 	// The index of the buffer view. When undefined, the accessor MUST be initialized with zeros; sparse
 	// property or extensions MAY override zeros with actual values.
 	if (!accessor.bufferViewIndex) {
-		if constexpr (std::is_aggregate_v<ElementType>) {
-			return ElementType{};
-		} else {
-			return ElementType();
-		}
+		return internal::zeroElement<ElementType>();
 	}
 
 	const auto& view = asset.bufferViews[*accessor.bufferViewIndex];
@@ -799,7 +815,7 @@ void iterateAccessor(const Asset& asset, const Accessor& accessor, Functor&& fun
 
 				std::invoke(func, element);
 			} else {
-				std::invoke(func, ElementType {});
+				std::invoke(func, internal::zeroElement<ElementType>());
 			}
 		}
 
@@ -811,7 +827,7 @@ void iterateAccessor(const Asset& asset, const Accessor& accessor, Functor&& fun
 	// property or extensions MAY override zeros with actual values.
 	if (!accessor.bufferViewIndex) {
 		for (std::size_t i = 0; i < accessor.count; ++i) {
-			std::invoke(func, ElementType {});
+			std::invoke(func, internal::zeroElement<ElementType>());
 		}
 	} else {
 		auto& view = asset.bufferViews[*accessor.bufferViewIndex];
@@ -867,22 +883,17 @@ void copyFromAccessor(const Asset& asset, const Accessor& accessor, void* dest,
 	// property or extensions MAY override zeros with actual values.
 	if (!accessor.bufferViewIndex) {
 		if constexpr (std::is_trivially_copyable_v<ElementType>) {
-			if (TargetStride == elemSize) {
-				std::memset(dest, 0, elemSize * accessor.count);
+			if (TargetStride == sizeof(ElementType)) {
+				std::memset(dest, 0, sizeof(ElementType) * accessor.count);
 			} else {
 				for (std::size_t i = 0; i < accessor.count; ++i) {
-					std::memset(dstBytes + i * TargetStride, 0, elemSize);
+					std::memset(dstBytes + i * TargetStride, 0, sizeof(ElementType));
 				}
 			}
 		} else {
 			for (std::size_t i = 0; i < accessor.count; ++i) {
 				auto* pDest = reinterpret_cast<ElementType*>(dstBytes + TargetStride * i);
-
-				if constexpr (std::is_aggregate_v<ElementType>) {
-					*pDest = ElementType {};
-				} else {
-					*pDest = ElementType();
-				}
+				*pDest = internal::zeroElement<ElementType>();
 			}
 		}
 
