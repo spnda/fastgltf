@@ -482,3 +482,104 @@ TEST_CASE("Generate mesh indices", "[gltf-loader]") {
 		REQUIRE(asset.error() == fastgltf::Error::InvalidGltf);
 	}
 }
+
+namespace {
+	struct NonTrivialMat2 {
+		std::array<float, 4> data { 1.0f, 1.0f, 1.0f, 1.0f };
+		constexpr NonTrivialMat2() = default;
+		constexpr NonTrivialMat2(float a, float b, float c, float d) : data { a, b, c, d } {}
+		constexpr NonTrivialMat2(const NonTrivialMat2& other) : data(other.data) {}
+	};
+	struct NonTrivialMat3 {
+		std::array<float, 9> data { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+		constexpr NonTrivialMat3() = default;
+		constexpr NonTrivialMat3(float a, float b, float c, float d, float e, float f, float g, float h, float i)
+			: data { a, b, c, d, e, f, g, h, i } {}
+		constexpr NonTrivialMat3(const NonTrivialMat3& other) : data(other.data) {}
+	};
+	static_assert(!std::is_trivially_copyable_v<NonTrivialMat2>);
+	static_assert(!std::is_trivially_copyable_v<NonTrivialMat3>);
+} // namespace
+
+template <>
+struct fastgltf::ElementTraits<NonTrivialMat2> : fastgltf::ElementTraitsBase<NonTrivialMat2, fastgltf::AccessorType::Mat2, float> {};
+template <>
+struct fastgltf::ElementTraits<NonTrivialMat3> : fastgltf::ElementTraitsBase<NonTrivialMat3, fastgltf::AccessorType::Mat3, float> {};
+
+TEST_CASE("Accessors without bufferView are zero-initialized", "[gltf-loader]") {
+	using namespace fastgltf;
+
+	Asset asset;
+	asset.accessors.push_back(Accessor {
+		.count = 2,
+		.type = AccessorType::Mat4,
+		.componentType = ComponentType::Float,
+	});
+	asset.accessors.push_back(Accessor {
+		.count = 2,
+		.type = AccessorType::Vec4,
+		.componentType = ComponentType::Float,
+	});
+	asset.accessors.push_back(Accessor {
+		.count = 2,
+		.type = AccessorType::Mat4,
+		.componentType = ComponentType::Double,
+	});
+
+	// Visits are counted because a reader that yields nothing would otherwise pass every CHECK.
+	auto checkAllReaders = [&]<typename T>(const Accessor& acc, const T& expected, const T& sentinel) {
+		CHECK(getAccessorElement<T>(asset, acc, acc.count - 1) == expected);
+
+		std::vector<T> copied(acc.count, sentinel);
+		copyFromAccessor<T>(asset, acc, copied.data());
+		for (const auto& v : copied)
+			CHECK(v == expected);
+
+		std::size_t visited = 0;
+		iterateAccessor<T>(asset, acc, [&](const T& v) { CHECK(v == expected); ++visited; });
+		CHECK(visited == acc.count);
+
+		visited = 0;
+		for (const auto& v : iterateAccessor<T>(asset, acc)) {
+			CHECK(v == expected);
+			++visited;
+		}
+		CHECK(visited == acc.count);
+	};
+
+	SECTION("MAT4 reads as all zeros across all readers") {
+		checkAllReaders(asset.accessors[0], math::fmat4x4(0.0f), math::fmat4x4(1.0f));
+	}
+
+	SECTION("Quaternion reads as all zeros across all readers") {
+		// The default quaternion is the identity, which is what the old zero-initialization produced.
+		checkAllReaders(asset.accessors[1], math::fquat(0.0f, 0.0f, 0.0f, 0.0f), math::fquat());
+	}
+
+	SECTION("copyFromAccessor zeroes sizeof(ElementType), not source elemSize") {
+		// Double MAT4 (128 bytes) read into fmat4x4 (64 bytes): must not overflow dest.
+		// Two trailing sentinels hold the full 256 bytes the old code wrote, so an overflow fails
+		// these CHECKs instead of corrupting the heap, and is caught without ASan.
+		const auto expectedFloat = math::fmat4x4(0.0f);
+		const auto sentinelFloat = math::fmat4x4(1.0f);
+		std::vector<math::fmat4x4> floatOut(4, sentinelFloat);
+		copyFromAccessor<math::fmat4x4>(asset, asset.accessors[2], floatOut.data());
+		CHECK(floatOut[0] == expectedFloat);
+		CHECK(floatOut[1] == expectedFloat);
+		CHECK(floatOut[2] == sentinelFloat);
+		CHECK(floatOut[3] == sentinelFloat);
+
+		// Float MAT4 (64 bytes) read into dmat4x4 (128 bytes): must zero full 128 bytes.
+		const auto expectedDouble = math::dmat4x4(0.0);
+		std::vector<math::dmat4x4> doubleOut(2, math::dmat4x4(1.0));
+		copyFromAccessor<math::dmat4x4>(asset, asset.accessors[0], doubleOut.data());
+		CHECK(doubleOut[0] == expectedDouble);
+		CHECK(doubleOut[1] == expectedDouble);
+	}
+
+	SECTION("Non-trivially-copyable MAT2 and MAT3 zero-initialize with matrix padding") {
+		// MAT2 and MAT3 are the matrix types whose zero buffer uses column padding.
+		STATIC_REQUIRE(internal::zeroElement<NonTrivialMat2>().data == std::array<float, 4> {});
+		STATIC_REQUIRE(internal::zeroElement<NonTrivialMat3>().data == std::array<float, 9> {});
+	}
+}
