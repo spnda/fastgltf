@@ -2588,17 +2588,25 @@ fg::Expected<fg::ExportResult<std::vector<std::byte>>> fg::Exporter::impl::write
 	result.imagePaths = std::move(imagePaths);
 
 	// TODO: Add ExportOption enumeration for disabling this?
-	const bool withEmbeddedBuffer = !asset.buffers.empty() &&
-			// We only support writing Vectors and ByteViews as embedded buffers
-			(std::holds_alternative<sources::Array>(asset.buffers.front().data) ||
-				std::holds_alternative<sources::ByteView>(asset.buffers.front().data) ||
-				std::holds_alternative<sources::Vector>(asset.buffers.front().data)) &&
-			asset.buffers.front().byteLength < std::numeric_limits<decltype(internal::BinaryGltfChunk::chunkLength)>::max();
+	std::optional<std::span<const std::byte>> embeddedBufferBytes;
+	if (!asset.buffers.empty()) {
+		const auto& buffer = asset.buffers.front();
+		embeddedBufferBytes = internal::getLoadedBufferBytes(buffer.data);
+		if (embeddedBufferBytes) {
+			if (embeddedBufferBytes->size() < buffer.byteLength) {
+				return Error::InvalidGltf;
+			}
+
+			if (buffer.byteLength > (std::numeric_limits<decltype(internal::BinaryGltfChunk::chunkLength)>::max() - 3)) {
+				return Error::InvalidGLB;
+			}
+		}
+	}
 
 	std::size_t binarySize = 0;
 	binarySize += sizeof(internal::BinaryGltfHeader); // glTF header
 	binarySize += sizeof(internal::BinaryGltfChunk) + alignUp(json->size(), 4); // JSON chunk
-	if (withEmbeddedBuffer) {
+	if (embeddedBufferBytes) {
 		binarySize += sizeof(internal::BinaryGltfChunk) + alignUp(asset.buffers.front().byteLength, 4); // BIN chunk
 	}
 
@@ -2636,7 +2644,7 @@ fg::Expected<fg::ExportResult<std::vector<std::byte>>> fg::Exporter::impl::write
 		write(&space, sizeof space);
 	}
 
-	if (withEmbeddedBuffer) {
+	if (embeddedBufferBytes) {
 		const auto& buffer = asset.buffers.front();
 
 		// Write BIN chunk
@@ -2646,18 +2654,7 @@ fg::Expected<fg::ExportResult<std::vector<std::byte>>> fg::Exporter::impl::write
 		chunkBytes = writeBinaryChunk(dataChunk);
 		write(chunkBytes.data(), chunkBytes.size());
 
-		std::visit(visitor {
-			[](auto&) {},
-			[&](const sources::Array& vector) {
-				write(vector.bytes.data(), buffer.byteLength);
-			},
-			[&](const sources::Vector& vector) {
-				write(vector.bytes.data(), buffer.byteLength);
-			},
-			[&](const sources::ByteView& byteView) {
-				write(byteView.bytes.data(), buffer.byteLength);
-			},
-		}, buffer.data);
+		write(embeddedBufferBytes->data(), buffer.byteLength);
 
 		// 4 bytes padding with zeros
 		for (std::size_t i = buffer.byteLength; i % 4 != 0; ++i) {

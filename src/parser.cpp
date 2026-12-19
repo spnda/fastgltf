@@ -1289,6 +1289,13 @@ fg::Error fg::Parser::parseBuffers(internal::JsonArray& buffersJson, Asset& asse
 		if (std::holds_alternative<std::monostate>(buffer.data)) [[unlikely]] {
 			return Error::InvalidGltf;
 		}
+
+		// Allow backing buffers to be larger than byteLength (e.g. 4-byte GLB BIN padding),
+		// but reject truncated backing buffers.
+		if (const auto loadedBytes = internal::getLoadedBufferBytes(buffer.data);
+			loadedBytes && loadedBytes->size() < buffer.byteLength) [[unlikely]] {
+			return Error::InvalidGltf;
+		}
 	}
 
 	return Error::None;

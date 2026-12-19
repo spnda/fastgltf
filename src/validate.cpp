@@ -250,6 +250,8 @@ fg::Error fg::validate(const Asset& asset) {
 	for (const auto& buffer : asset.buffers) {
 		if (buffer.byteLength < 1)
 			return Error::InvalidGltf;
+		if (getLoadedOrDeclaredBufferSize(buffer) < buffer.byteLength)
+			return Error::InvalidGltf;
 	}
 
 	for (const auto& bufferView : asset.bufferViews) {
@@ -261,7 +263,8 @@ fg::Error fg::validate(const Asset& asset) {
 			return Error::InvalidGltf;
 
 		if (const auto& buffer = asset.buffers[bufferView.bufferIndex];
-			bufferView.byteOffset + bufferView.byteLength > buffer.byteLength)
+			bufferView.byteOffset > buffer.byteLength ||
+			bufferView.byteLength > buffer.byteLength - bufferView.byteOffset)
 			return Error::InvalidGltf;
 
 		if (bufferView.meshoptCompression.has_value() &&

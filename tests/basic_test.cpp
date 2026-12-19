@@ -1107,3 +1107,54 @@ TEST_CASE("Validate sparse accessor bounds and indices", "[gltf-loader]") {
 		CHECK(validate(asset) == Error::InvalidGltf);
 	}
 }
+
+TEST_CASE("Reject buffers shorter than declared byteLength", "[gltf-loader]") {
+	using namespace fastgltf;
+
+	SECTION("Parser rejects truncated data URI buffer") {
+		// "AAAA" decodes to 3 bytes, less than byteLength 4.
+		constexpr std::string_view json =
+			R"({"asset":{"version":"2.0"},"buffers":[{"byteLength":4,"uri":"data:application/octet-stream;base64,AAAA"}]})";
+		auto data = GltfDataString(json);
+		CHECK(Parser().loadGltfJson(data, {}).error() == Error::InvalidGltf);
+	}
+	SECTION("Parser allows padded data URI buffer") {
+		// "AAAAAAAA" decodes to 6 bytes, >= byteLength 4.
+		constexpr std::string_view json =
+			R"({"asset":{"version":"2.0"},"buffers":[{"byteLength":4,"uri":"data:application/octet-stream;base64,AAAAAAAA"}]})";
+		auto data = GltfDataString(json);
+		CHECK(Parser().loadGltfJson(data, {}).error() == Error::None);
+	}
+	SECTION("validate rejects short loaded buffer") {
+		Asset asset;
+		asset.buffers.push_back(Buffer {
+			.byteLength = 8,
+			.data = sources::Vector { .bytes = std::vector<std::byte>(4) },
+		});
+		CHECK(validate(asset) == Error::InvalidGltf);
+	}
+	SECTION("validate rejects overflowing bufferView") {
+		Asset asset;
+		asset.buffers.push_back(Buffer {
+			.byteLength = 8,
+			.data = sources::Vector { .bytes = std::vector<std::byte>(8) },
+		});
+		// Passes before the bad view is added, so the failure below can only come from the view.
+		REQUIRE(validate(asset) == Error::None);
+
+		asset.bufferViews.push_back(BufferView {
+			.bufferIndex = 0,
+			.byteOffset = std::numeric_limits<std::size_t>::max(),
+			.byteLength = 1,
+		});
+		CHECK(validate(asset) == Error::InvalidGltf);
+	}
+	SECTION("writeGltfBinary rejects short buffer even without ValidateAsset") {
+		Asset asset;
+		asset.buffers.push_back(Buffer {
+			.byteLength = 64,
+			.data = sources::Vector { .bytes = std::vector<std::byte>(4) },
+		});
+		CHECK(Exporter().writeGltfBinary(asset, ExportOptions::None).error() == Error::InvalidGltf);
+	}
+}
