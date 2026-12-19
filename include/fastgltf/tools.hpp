@@ -139,6 +139,9 @@ struct ComponentTypeConverter<std::float64_t> {
 };
 #endif
 
+template <typename T>
+inline constexpr bool isComponentType = requires { ComponentTypeConverter<T>::type; };
+
 FASTGLTF_EXPORT template <typename ElementType, AccessorType EnumAccessorType, typename ComponentType = ElementType, bool transpose = false>
 struct ElementTraitsBase {
 	using element_type = ElementType;
@@ -176,68 +179,18 @@ template<> struct ElementTraits<std::float32_t> : ElementTraitsBase<std::float32
 template<> struct ElementTraits<std::float64_t> : ElementTraitsBase<std::float64_t, AccessorType::Scalar> {};
 #endif
 
-template<> struct ElementTraits<math::s8vec2> : ElementTraitsBase<math::s8vec2, AccessorType::Vec2, std::int8_t> {};
-template<> struct ElementTraits<math::s8vec3> : ElementTraitsBase<math::s8vec3, AccessorType::Vec3, std::int8_t> {};
-template<> struct ElementTraits<math::s8vec4> : ElementTraitsBase<math::s8vec4, AccessorType::Vec4, std::int8_t> {};
-template<> struct ElementTraits<math::u8vec2> : ElementTraitsBase<math::u8vec2, AccessorType::Vec2, std::uint8_t> {};
-template<> struct ElementTraits<math::u8vec3> : ElementTraitsBase<math::u8vec3, AccessorType::Vec3, std::uint8_t> {};
-template<> struct ElementTraits<math::u8vec4> : ElementTraitsBase<math::u8vec4, AccessorType::Vec4, std::uint8_t> {};
-
-template<> struct ElementTraits<math::s16vec2> : ElementTraitsBase<math::s16vec2, AccessorType::Vec2, std::int16_t> {};
-template<> struct ElementTraits<math::s16vec3> : ElementTraitsBase<math::s16vec3, AccessorType::Vec3, std::int16_t> {};
-template<> struct ElementTraits<math::s16vec4> : ElementTraitsBase<math::s16vec4, AccessorType::Vec4, std::int16_t> {};
-template<> struct ElementTraits<math::u16vec2> : ElementTraitsBase<math::u16vec2, AccessorType::Vec2, std::uint16_t> {};
-template<> struct ElementTraits<math::u16vec3> : ElementTraitsBase<math::u16vec3, AccessorType::Vec3, std::uint16_t> {};
-template<> struct ElementTraits<math::u16vec4> : ElementTraitsBase<math::u16vec4, AccessorType::Vec4, std::uint16_t> {};
-
-template<> struct ElementTraits<math::s32vec2> : ElementTraitsBase<math::s32vec2, AccessorType::Vec2, std::int32_t> {};
-template<> struct ElementTraits<math::s32vec3> : ElementTraitsBase<math::s32vec3, AccessorType::Vec3, std::int32_t> {};
-template<> struct ElementTraits<math::s32vec4> : ElementTraitsBase<math::s32vec4, AccessorType::Vec4, std::int32_t> {};
-template<> struct ElementTraits<math::u32vec2> : ElementTraitsBase<math::u32vec2, AccessorType::Vec2, std::uint32_t> {};
-template<> struct ElementTraits<math::u32vec3> : ElementTraitsBase<math::u32vec3, AccessorType::Vec3, std::uint32_t> {};
-template<> struct ElementTraits<math::u32vec4> : ElementTraitsBase<math::u32vec4, AccessorType::Vec4, std::uint32_t> {};
-
-#if FASTGLTF_HAS_STDFLOAT16
-template<> struct ElementTraits<math::vec<std::float16_t, 2>> : ElementTraitsBase<math::vec<std::float16_t, 2>, AccessorType::Vec2, std::float16_t> {};
-template<> struct ElementTraits<math::vec<std::float16_t, 3>> : ElementTraitsBase<math::vec<std::float16_t, 3>, AccessorType::Vec3, std::float16_t> {};
-template<> struct ElementTraits<math::vec<std::float16_t, 4>> : ElementTraitsBase<math::vec<std::float16_t, 4>, AccessorType::Vec4, std::float16_t> {};
-#endif
-#if FASTGLTF_HAS_STDFLOAT32
-template<> struct ElementTraits<math::vec<std::float32_t, 2>> : ElementTraitsBase<math::vec<std::float32_t, 2>, AccessorType::Vec2, std::float32_t> {};
-template<> struct ElementTraits<math::vec<std::float32_t, 3>> : ElementTraitsBase<math::vec<std::float32_t, 3>, AccessorType::Vec3, std::float32_t> {};
-template<> struct ElementTraits<math::vec<std::float32_t, 4>> : ElementTraitsBase<math::vec<std::float32_t, 4>, AccessorType::Vec4, std::float32_t> {};
-#endif
-#if FASTGLTF_HAS_STDFLOAT64
-template<> struct ElementTraits<math::vec<std::float64_t, 2>> : ElementTraitsBase<math::vec<std::float64_t, 2>, AccessorType::Vec2, std::float64_t> {};
-template<> struct ElementTraits<math::vec<std::float64_t, 3>> : ElementTraitsBase<math::vec<std::float64_t, 3>, AccessorType::Vec3, std::float64_t> {};
-template<> struct ElementTraits<math::vec<std::float64_t, 4>> : ElementTraitsBase<math::vec<std::float64_t, 4>, AccessorType::Vec4, std::float64_t> {};
-#endif
-
-template<> struct ElementTraits<math::vec<HalfFloat, 2>> : ElementTraitsBase<math::vec<HalfFloat, 2>, AccessorType::Vec2, HalfFloat> {};
-template<> struct ElementTraits<math::vec<HalfFloat, 3>> : ElementTraitsBase<math::vec<HalfFloat, 3>, AccessorType::Vec3, HalfFloat> {};
-template<> struct ElementTraits<math::vec<HalfFloat, 4>> : ElementTraitsBase<math::vec<HalfFloat, 4>, AccessorType::Vec4, HalfFloat> {};
-template<> struct ElementTraits<math::fvec2> : ElementTraitsBase<math::fvec2, AccessorType::Vec2, float> {};
-template<> struct ElementTraits<math::fvec3> : ElementTraitsBase<math::fvec3, AccessorType::Vec3, float> {};
-template<> struct ElementTraits<math::fvec4> : ElementTraitsBase<math::fvec4, AccessorType::Vec4, float> {};
-template<> struct ElementTraits<math::dvec2> : ElementTraitsBase<math::dvec2, AccessorType::Vec2, double> {};
-template<> struct ElementTraits<math::dvec3> : ElementTraitsBase<math::dvec3, AccessorType::Vec3, double> {};
-template<> struct ElementTraits<math::dvec4> : ElementTraitsBase<math::dvec4, AccessorType::Vec4, double> {};
+template <typename T, std::size_t N>
+requires isComponentType<T> && (2 <= N) && (N <= 4)
+struct ElementTraits<math::vec<T, N>> : ElementTraitsBase<
+	math::vec<T, N>, N == 2 ? AccessorType::Vec2 : (N == 3) ? AccessorType::Vec3 : AccessorType::Vec4, T> {};
 
 template<> struct ElementTraits<math::fquat> : ElementTraitsBase<math::fquat, AccessorType::Vec4, float> {};
 template<> struct ElementTraits<math::dquat> : ElementTraitsBase<math::dquat, AccessorType::Vec4, double> {};
 
-template<> struct ElementTraits<math::mat<HalfFloat, 2, 2>> : ElementTraitsBase<math::mat<HalfFloat, 2, 2>, AccessorType::Mat2, HalfFloat> {};
-template<> struct ElementTraits<math::mat<HalfFloat, 3, 3>> : ElementTraitsBase<math::mat<HalfFloat, 3, 3>, AccessorType::Mat3, HalfFloat> {};
-template<> struct ElementTraits<math::mat<HalfFloat, 4, 4>> : ElementTraitsBase<math::mat<HalfFloat, 4, 4>, AccessorType::Mat4, HalfFloat> {};
-template<> struct ElementTraits<math::fmat2x2> : ElementTraitsBase<math::fmat2x2, AccessorType::Mat2, float> {};
-template<> struct ElementTraits<math::fmat3x3> : ElementTraitsBase<math::fmat3x3, AccessorType::Mat3, float> {};
-template<> struct ElementTraits<math::fmat4x4> : ElementTraitsBase<math::fmat4x4, AccessorType::Mat4, float> {};
-template<> struct ElementTraits<math::dmat2x2> : ElementTraitsBase<math::dmat2x2, AccessorType::Mat2, double> {};
-template<> struct ElementTraits<math::dmat3x3> : ElementTraitsBase<math::dmat3x3, AccessorType::Mat3, double> {};
-template<> struct ElementTraits<math::dmat4x4> : ElementTraitsBase<math::dmat4x4, AccessorType::Mat4, double> {};
-
-template <typename T>
-inline constexpr bool isComponentType = std::is_arithmetic_v<T> || std::is_same_v<T, HalfFloat>;
+template <typename T, std::size_t N>
+requires isComponentType<T> && (2 <= N) && (N <= 4)
+struct ElementTraits<math::mat<T, N, N>> : ElementTraitsBase<
+	math::mat<T, N, N>, N == 2 ? AccessorType::Mat2 : (N == 3) ? AccessorType::Mat3 : AccessorType::Mat4, T> {};
 
 template <typename ElementType>
 concept Element = isComponentType<typename ElementTraits<ElementType>::component_type>
