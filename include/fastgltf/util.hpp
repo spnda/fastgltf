@@ -66,6 +66,14 @@
 #endif
 #endif
 
+#ifndef FASTGLTF_CPP_26
+#if FASTGLTF_CPLUSPLUS >= 202611L
+#define FASTGLTF_CPP_26 1
+#else
+#define FASTGLTF_CPP_26 0
+#endif
+#endif
+
 #if FASTGLTF_CPP_23
 #define FASTGLTF_UNREACHABLE std::unreachable();
 #elif defined(__GNUC__) || defined(__clang__)
@@ -147,6 +155,25 @@
 #define FASTGLTF_FLAG_ENUM [[gnu::flag_enum]]
 #else
 #define FASTGLTF_FLAG_ENUM
+#endif
+
+// C++26 (P2795R5) and -ftrivial-auto-var-init zero-fill local variables that
+// have no initializer. FASTGLTF_INDETERMINATE opts a local out of that. Use it
+// only on buffers that the code writes before it reads them.
+#if defined(__has_cpp_attribute)
+#if __has_cpp_attribute(indeterminate)
+#define FASTGLTF_INDETERMINATE [[indeterminate]]
+#endif
+#endif
+
+#if !defined(FASTGLTF_INDETERMINATE) && defined(__has_attribute)
+#if __has_attribute(uninitialized)
+#define FASTGLTF_INDETERMINATE __attribute__((uninitialized))
+#endif
+#endif
+
+#ifndef FASTGLTF_INDETERMINATE
+#define FASTGLTF_INDETERMINATE
 #endif
 
 #ifdef _MSC_VER

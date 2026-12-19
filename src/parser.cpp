@@ -1078,7 +1078,7 @@ fg::Error fg::Parser::parseAccessors(internal::JsonArray& accessorsJson, Asset& 
 		std::optional<ComponentType> componentType;
 		std::optional<AccessorType> type;
 		optional<std::size_t> count;
-		AccessorBoundsNumbers max, min;
+		FASTGLTF_INDETERMINATE AccessorBoundsNumbers max, min;
 
 		const auto error = accessorValue.get_object().for_each<
 			"bufferView", "byteOffset", "componentType", "normalized",
