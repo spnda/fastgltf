@@ -524,28 +524,13 @@ inline bool findSparseIndex(ComponentType componentType, const std::byte* bytes,
 FASTGLTF_EXPORT struct DefaultBufferDataAdapter {
 	auto operator()(const Asset& asset, const std::size_t bufferViewIdx) const {
 		const auto& bufferView = asset.bufferViews[bufferViewIdx];
+		const auto& data = asset.buffers[bufferView.bufferIndex].data;
 
-		const auto data = std::visit(visitor {
-			[](auto&) -> std::span<const std::byte> {
-				assert(false && "Tried accessing a buffer with no data, likely because no buffers were loaded. Perhaps you forgot to specify the LoadExternalBuffers option?");
-				return {};
-			},
-			[](const sources::Fallback&) -> std::span<const std::byte> {
-				assert(false && "Tried accessing data of a fallback buffer.");
-				return {};
-			},
-			[&](const sources::Array& array) -> std::span<const std::byte> {
-				return {array.bytes.data(), array.bytes.size_bytes()};
-			},
-			[&](const sources::Vector& vec) -> std::span<const std::byte> {
-				return {vec.bytes.data(), vec.bytes.size()};
-			},
-			[&](const sources::ByteView& bv) -> std::span<const std::byte> {
-				return bv.bytes;
-			},
-		}, asset.buffers[bufferView.bufferIndex].data);
+		assert(!std::holds_alternative<sources::Fallback>(data) && "Tried accessing data of a fallback buffer.");
+		const auto bytes = internal::getLoadedBufferBytes(data);
+		assert(bytes && "Tried accessing a buffer with no data, likely because no buffers were loaded. Perhaps you forgot to specify the LoadExternalBuffers option?");
 
-		return data.subspan(bufferView.byteOffset, bufferView.byteLength);
+		return bytes.value_or(std::span<const std::byte> {}).subspan(bufferView.byteOffset, bufferView.byteLength);
 	}
 };
 

@@ -885,6 +885,21 @@ namespace fastgltf {
 	 */
 	FASTGLTF_EXPORT using DataSource = std::variant<std::monostate, sources::BufferView, sources::URI, sources::Array, sources::Vector, sources::CustomBuffer, sources::ByteView, sources::Fallback>;
 
+	namespace internal {
+		/**
+		 * Returns the backing bytes for loaded data sources (Array, Vector, ByteView),
+		 * or std::nullopt when the source does not carry in-memory bytes.
+		 */
+		[[nodiscard]] inline auto getLoadedBufferBytes(const DataSource& data) noexcept {
+			return std::visit<std::optional<std::span<const std::byte>>>(visitor {
+				[](const auto&) { return std::nullopt; },
+				[](const sources::Array& a) { return std::span<const std::byte>(a.bytes); },
+				[](const sources::Vector& v) { return std::span<const std::byte>(v.bytes); },
+				[](const sources::ByteView& b) { return b.bytes; },
+			}, data);
+		}
+	} // namespace internal
+
 	FASTGLTF_EXPORT struct AnimationChannel {
 		std::size_t samplerIndex;
 		optional<std::size_t> nodeIndex;
