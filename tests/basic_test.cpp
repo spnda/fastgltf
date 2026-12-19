@@ -1111,3 +1111,21 @@ TEST_CASE("Validate sparse accessor bounds and indices", "[gltf-loader]") {
 		CHECK(validate(asset) == Error::InvalidGltf);
 	}
 }
+
+TEST_CASE("Validate node.children bounds and hierarchy", "[gltf-loader]") {
+	using namespace fastgltf;
+
+	const auto [nodes, expected] = GENERATE(table<std::string_view, Error>({
+		{ R"([{"children":[1,2]},{"children":[3]},{},{}])", Error::None },                    // valid tree
+		{ R"([{"children":[99]}])", Error::InvalidGltf },                                     // out-of-bounds child
+		{ R"([{"children":[0]}])", Error::InvalidGltf },                                      // self cycle
+		{ R"([{"children":[1]},{"children":[2]},{"children":[0]},{}])", Error::InvalidGltf }, // cycle beside a valid root
+		{ R"([{"children":[2]},{"children":[2]},{}])", Error::InvalidGltf },                  // node with two parents
+	}));
+	CAPTURE(nodes);
+
+	auto data = GltfDataString(std::string(R"({"asset":{"version":"2.0"},"nodes":)").append(nodes).append("}"));
+	auto asset = Parser().loadGltfJson(data, {});
+	REQUIRE(asset.error() == Error::None);
+	CHECK(validate(asset.get()) == expected);
+}

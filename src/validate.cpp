@@ -589,6 +589,39 @@ fg::Error fg::validate(const Asset& asset) {
 		}
 	}
 
+	// "The node hierarchy MUST be a set of disjoint strict trees. That is node hierarchy MUST NOT
+	// contain cycles and each node MUST have zero or one parent node."
+	if (!asset.nodes.empty()) {
+		const auto nodeCount = asset.nodes.size();
+		std::vector<bool> hasParent(nodeCount, false);
+		for (const auto& node : asset.nodes) {
+			for (const auto child : node.children) {
+				if (child >= nodeCount || hasParent[child])
+					return Error::InvalidGltf;
+				hasParent[child] = true;
+			}
+		}
+
+		std::vector<std::size_t> stack;
+		stack.reserve(nodeCount);
+		for (std::size_t i = 0; i < nodeCount; ++i) {
+			if (!hasParent[i])
+				stack.push_back(i);
+		}
+
+		std::size_t visited = 0;
+		while (!stack.empty()) {
+			const auto idx = stack.back();
+			stack.pop_back();
+			++visited;
+			for (const auto child : asset.nodes[idx].children) {
+				stack.push_back(child);
+			}
+		}
+		if (visited != nodeCount)
+			return Error::InvalidGltf;
+	}
+
 	for (const auto& sampler : asset.samplers) {
 		if (sampler.magFilter.has_value() && (sampler.magFilter != Filter::Nearest && sampler.magFilter != Filter::Linear)) {
 			return Error::InvalidGltf;
