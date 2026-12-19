@@ -605,11 +605,7 @@ public:
 
 	[[nodiscard]] bool operator==(const AccessorIterator& iterator) const noexcept {
 		// We don't compare sparse properties
-		return accessor == iterator.accessor &&
-			idx == iterator.idx &&
-			accessor->bufferBytes.data() == iterator.accessor->bufferBytes.data() &&
-			accessor->stride == iterator.accessor->stride &&
-			accessor->componentType == iterator.accessor->componentType;
+		return accessor == iterator.accessor && idx == iterator.idx;
 	}
 
 	[[nodiscard]] bool operator!=(const AccessorIterator& iterator) const noexcept {
@@ -654,23 +650,25 @@ class IterableAccessor {
 	const Accessor& accessor;
 
 	std::span<const std::byte> bufferBytes;
-	std::size_t stride;
-	fastgltf::ComponentType componentType;
+	std::size_t stride = 0;
+	ComponentType componentType;
 
 	// Data needed for sparse accessors
-	fastgltf::ComponentType indexComponentType;
+	ComponentType indexComponentType = ComponentType::Invalid;
 	std::span<const std::byte> indicesBytes;
 	std::span<const std::byte> valuesBytes;
-	std::size_t indexStride;
-	std::size_t valueStride;
-	std::size_t sparseCount;
+	std::size_t indexStride = 0;
+	std::size_t valueStride = 0;
+	std::size_t sparseCount = 0;
 
 public:
 	using iterator = AccessorIterator<ElementType, BufferDataAdapter>;
 
-	explicit IterableAccessor(const Asset& asset, const Accessor& accessor, const BufferDataAdapter& adapter) : asset(asset), accessor(accessor) {
-		assert(accessor.type == ElementTraits<ElementType>::type && "The destination type needs to have the same AccessorType as the accessor.");
-		componentType = accessor.componentType;
+	explicit IterableAccessor(const Asset& asset, const Accessor& accessor, const BufferDataAdapter& adapter)
+		: asset(asset), accessor(accessor), componentType(accessor.componentType) {
+
+		assert(accessor.type == ElementTraits<ElementType>::type &&
+			"The destination type needs to have the same AccessorType as the accessor.");
 
 		if (accessor.bufferViewIndex.has_value()) {
 			const auto& view = asset.bufferViews[*accessor.bufferViewIndex];
