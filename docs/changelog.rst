@@ -6,6 +6,24 @@ Changelog
 
 To view the full changelogs for each release please see the `GitHub releases <https://github.com/spnda/fastgltf/releases>`_.
 
+1.0.3
+=====
+
+- Add: ``ElementTraits`` now cover all ``math::vec`` and ``math::mat`` types, including 64-bit integer and double vectors, integer matrices, and GLM types with non-default qualifiers
+    - Add ``ElementTraits`` for ``DirectX::XMINT2``, ``XMINT3``, and ``XMINT4``
+    - ``math::mat<HalfFloat, ...>`` now compiles
+- Fix: ``prettyPrintJson`` took quadratic time and read past strings ending in an escaped backslash (`#184 <https://github.com/spnda/fastgltf/pull/184>`_)
+- Fix: ``validate`` and ``validateAccessorBounds`` now fully check sparse accessors (`#185 <https://github.com/spnda/fastgltf/pull/185>`_)
+- Fix: ``validate`` now checks that ``Node::children`` indices are in bounds and rejects nodes with multiple parents or cycles
+- Fix: ``ExportOptions::ValidateAsset`` had no effect in ``writeGltfBinary``
+- Fix: ``iterateAccessor`` and ``IterableAccessor`` dereferenced the buffer view of accessors that had none
+- Fix: Accessors without a buffer view are now consistently read as zeros
+    - ``math::mat`` and ``math::quat`` were previously read as identity matrices and quaternions
+    - ``copyComponentsFromAccessor`` didn't write to the output at all
+- Fix: Sparse accessors with 8-bit or 16-bit indices could return the wrong values for elements beyond index 255 or 65535
+- Fix: ``IterableAccessor`` left some fields uninitialized
+- Fix: Don't apply fastgltf's compiler warnings to simdjson and simdutf
+
 1.0.2
 =====
 
