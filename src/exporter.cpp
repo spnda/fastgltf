@@ -54,6 +54,17 @@ namespace fastgltf::internal {
 	}
 }
 
+namespace {
+	// Buffer and image names come from the asset and are labels, not paths. A name
+	// containing a path separator must not let an exported file escape the folder
+	// chosen by the application, so such names fall back to the generated name.
+	bool isSafeFileStem(const std::string_view name) noexcept {
+		return !name.empty() && name != "." && name != ".." &&
+			name.find_first_of("/\\:") == std::string_view::npos &&
+			name.find('\0') == std::string_view::npos;
+	}
+} // namespace
+
 struct fastgltf::Exporter::impl {
 	ExportOptions options = ExportOptions::None;
 	bool exportingBinary = false;
@@ -2417,7 +2428,7 @@ void fg::Exporter::impl::writeExtensions(const Asset& asset, simdjson::builder::
 
 fs::path fg::Exporter::impl::getBufferFilePath(const Asset& asset, std::size_t index) {
 	const auto& bufferName = asset.buffers[index].name;
-	if (bufferName.empty()) {
+	if (!isSafeFileStem(bufferName)) {
 		return bufferFolder / ("buffer" + std::to_string(index) + ".bin");
 	}
 	return bufferFolder / (bufferName + ".bin");
@@ -2426,7 +2437,7 @@ fs::path fg::Exporter::impl::getBufferFilePath(const Asset& asset, std::size_t i
 fs::path fg::Exporter::impl::getImageFilePath(const Asset& asset, std::size_t index, MimeType mimeType) {
 	auto extension = internal::getFileExtensionForMime(mimeType);
 	const auto& imageName = asset.images[index].name;
-	if (imageName.empty()) {
+	if (!isSafeFileStem(imageName)) {
 		return imageFolder / ("image" + std::to_string(index) + std::string(extension));
 	}
 	return imageFolder / (std::string(imageName) + std::string(extension));
