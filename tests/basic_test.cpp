@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <map>
 #include <cstdlib>
 
 #include <catch2/catch_approx.hpp>
@@ -752,6 +753,62 @@ TEST_CASE("Test extras callback", "[gltf-loader]") {
 		REQUIRE(nodeNames[1] == "g Shoe");
 		REQUIRE(nodeNames[2] == "Shoe.obj");
 	}
+}
+
+TEST_CASE("Test extras callback for lights", "[gltf-loader]") {
+	constexpr std::string_view json = R"({
+		"asset": {"version": "2.0"},
+		"extensionsUsed": ["KHR_lights_punctual", "EXT_lights_image_based"],
+		"images": [{"uri": "0.png"}],
+		"extensions": {
+			"KHR_lights_punctual": {"lights": [
+				{"type": "point"},
+				{"type": "directional", "extras": {"id": "sun"}}
+			]},
+			"EXT_lights_image_based": {"lights": [
+				{"specularImageSize": 1, "specularImages": [[0, 0, 0, 0, 0, 0]],
+				 "irradianceCoefficients": [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]],
+				 "extras": {"id": "sky"}}
+			]}
+		}
+	})";
+
+	using Extras = std::map<std::pair<fastgltf::Category, std::size_t>, std::string>;
+	auto parseJson = [](fastgltf::GltfDataGetter& data, Extras& extras) {
+		fastgltf::Parser parser(fastgltf::Extensions::KHR_lights_punctual | fastgltf::Extensions::EXT_lights_image_based);
+		parser.setExtrasParseCallback([](std::string_view json, std::size_t objectIndex, fastgltf::Category category, void* user) {
+			static_cast<Extras*>(user)->emplace(std::pair{category, objectIndex}, std::string(json));
+		});
+		parser.setUserPointer(&extras);
+		return parser.loadGltfJson(data, {});
+	};
+	const Extras expected {
+		{{fastgltf::Category::Lights, 1}, R"({"id": "sun"})"},
+		{{fastgltf::Category::ImageBasedLights, 0}, R"({"id": "sky"})"},
+	};
+
+	auto data = fastgltf::GltfDataString(json);
+	Extras extras;
+	auto asset = parseJson(data, extras);
+	REQUIRE(asset.error() == fastgltf::Error::None);
+	CHECK(extras == expected);
+
+	fastgltf::Exporter exporter;
+	exporter.setUserPointer(&extras);
+	exporter.setExtrasWriteCallback([](std::size_t objectIndex, fastgltf::Category category, void* user) -> std::optional<std::string> {
+		const auto& extras = *static_cast<Extras*>(user);
+		if (const auto it = extras.find({category, objectIndex}); it != extras.end())
+			return it->second;
+		return std::nullopt;
+	});
+	auto exported = exporter.writeGltfJson(asset.get());
+	REQUIRE(exported.error() == fastgltf::Error::None);
+
+	auto exportedData = fastgltf::GltfDataString(std::move(exported.get().output));
+	Extras reparsedExtras;
+	auto reparsed = parseJson(exportedData, reparsedExtras);
+	REQUIRE(reparsed.error() == fastgltf::Error::None);
+	CHECK(reparsedExtras == expected);
 }
 
 #if defined(FASTGLTF_HAS_MEMORY_MAPPED_FILE)
