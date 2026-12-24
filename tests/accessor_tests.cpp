@@ -583,3 +583,88 @@ TEST_CASE("Accessors without bufferView are zero-initialized", "[gltf-loader]") 
 		STATIC_REQUIRE(internal::zeroElement<NonTrivialMat3>().data == std::array<float, 9> {});
 	}
 }
+
+TEST_CASE("Invalid buffer references yield zero elements", "[gltf-tools]") {
+	// validate() is optional, so the accessor helpers must not read out of bounds when an
+	// asset references buffer views or buffers that do not exist, or ranges outside the
+	// loaded buffer.
+	constexpr std::array<float, 2> components {{ 1.5f, 2.5f }};
+
+	auto makeAsset = [&]() {
+		fastgltf::static_vector<std::byte> bytes(fastgltf::for_overwrite, sizeof(components));
+		std::memcpy(bytes.data(), components.data(), sizeof(components));
+
+		fastgltf::Buffer buffer = {};
+		buffer.byteLength = sizeof(components);
+		buffer.data = fastgltf::sources::Array { std::move(bytes) };
+
+		fastgltf::BufferView bufferView = {};
+		bufferView.bufferIndex = 0;
+		bufferView.byteLength = sizeof(components);
+
+		fastgltf::Accessor accessor = {};
+		accessor.bufferViewIndex = 0;
+		accessor.count = 2;
+		accessor.type = fastgltf::AccessorType::Scalar;
+		accessor.componentType = fastgltf::ComponentType::Float;
+
+		fastgltf::Asset asset;
+		asset.buffers.emplace_back(std::move(buffer));
+		asset.bufferViews.emplace_back(std::move(bufferView));
+		asset.accessors.emplace_back(std::move(accessor));
+		return asset;
+	};
+
+	auto sum = [](const fastgltf::Asset& asset) {
+		float total = 0;
+		for (auto element : fastgltf::iterateAccessor<float>(asset, asset.accessors[0]))
+			total += element;
+		return total;
+	};
+
+	SECTION("Valid asset is unchanged") {
+		auto asset = makeAsset();
+		REQUIRE(sum(asset) == Catch::Approx(4.0f));
+		REQUIRE(fastgltf::getAccessorElement<float>(asset, asset.accessors[0], 1) == Catch::Approx(2.5f));
+		REQUIRE(fastgltf::DefaultBufferDataAdapter {}(asset, 0).size() == sizeof(components));
+	}
+
+	SECTION("Out-of-range buffer view and buffer indices") {
+		auto asset = makeAsset();
+		REQUIRE(fastgltf::DefaultBufferDataAdapter {}(asset, 99).empty());
+
+		asset.bufferViews[0].bufferIndex = 99;
+		REQUIRE(fastgltf::DefaultBufferDataAdapter {}(asset, 0).empty());
+		REQUIRE(sum(asset) == Catch::Approx(0.0f));
+
+		asset = makeAsset();
+		asset.accessors[0].bufferViewIndex = 99;
+		REQUIRE(sum(asset) == Catch::Approx(0.0f));
+		REQUIRE(fastgltf::getAccessorElement<float>(asset, asset.accessors[0], 0) == Catch::Approx(0.0f));
+	}
+
+	SECTION("Buffer view range outside the loaded buffer") {
+		auto asset = makeAsset();
+		asset.bufferViews[0].byteOffset = 1000;
+		REQUIRE(fastgltf::DefaultBufferDataAdapter {}(asset, 0).empty());
+		REQUIRE(sum(asset) == Catch::Approx(0.0f));
+
+		asset = makeAsset();
+		asset.bufferViews[0].byteLength = 1000;
+		REQUIRE(fastgltf::DefaultBufferDataAdapter {}(asset, 0).empty());
+		REQUIRE(sum(asset) == Catch::Approx(0.0f));
+	}
+
+	SECTION("Accessor offset and count outside the buffer view") {
+		auto asset = makeAsset();
+		asset.accessors[0].byteOffset = 1000;
+		REQUIRE(sum(asset) == Catch::Approx(0.0f));
+		REQUIRE(fastgltf::getAccessorElement<float>(asset, asset.accessors[0], 0) == Catch::Approx(0.0f));
+
+		asset = makeAsset();
+		asset.accessors[0].count = 100;
+		// The two valid elements are still read; the rest read as zeros.
+		REQUIRE(sum(asset) == Catch::Approx(4.0f));
+		REQUIRE(fastgltf::getAccessorElement<float>(asset, asset.accessors[0], 99) == Catch::Approx(0.0f));
+	}
+}
