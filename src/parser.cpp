@@ -411,15 +411,6 @@ namespace simdjson {
 		return fastgltf::readStringEnum<"force", "acceleration">(val, out, { Force, Acceleration });
 	}
 
-	template <typename T>
-	static error_code tag_invoke(deserialize_tag, T& val, fastgltf::AnimationPath& out) noexcept {
-		using enum fastgltf::AnimationPath;
-		return fastgltf::readStringEnum<
-			"translation", "rotation", "scale", "weights">(
-			val, out,
-			{ Translation, Rotation, Scale, Weights });
-	}
-
 	template <typename T, typename U>
 	static error_code tag_invoke(deserialize_tag, T& val,
 			fastgltf::flagged_optional<U>& out) noexcept {
@@ -1132,10 +1123,19 @@ namespace simdjson {
 		// path may be any string: extensions such as KHR_animation_pointer define their own
 		// values ("pointer"). Unknown values must not make the whole asset invalid.
 		std::optional<std::string_view> path;
+		std::optional<std::string> pointer;
 
-		// When node isn't defined, the channel SHOULD be ignored. That's left to the user.
+		const auto readPointer = [&](ondemand::value extensions) -> error_code {
+			const auto readExtension = [&](ondemand::value extension) -> error_code {
+				if (auto err = extension.get_object().for_each<"pointer">(pointer); err) [[unlikely]]
+					return err;
+				return pointer ? SUCCESS : NO_SUCH_FIELD;
+			};
+			return extensions.get_object().for_each<"KHR_animation_pointer">(readExtension);
+		};
+		// Pointer targets omit node. For core paths, the caller ignores channels without a node.
 		const auto readTarget = [&](ondemand::value target) -> error_code {
-			return target.get_object().for_each<"node", "path">(out.nodeIndex, path);
+			return target.get_object().for_each<"node", "path", "extensions">(out.nodeIndex, path, readPointer);
 		};
 
 		const auto error = val.get_object().template for_each<"sampler", "target">(
@@ -1155,6 +1155,9 @@ namespace simdjson {
 			out.path = AnimationPath::Scale;
 		} else if (*path == "weights") {
 			out.path = AnimationPath::Weights;
+		} else if (*path == "pointer" && pointer) {
+			out.path = AnimationPath::Pointer;
+			out.pointer = std::move(*pointer);
 		}
 		return SUCCESS;
 	}
@@ -1200,6 +1203,16 @@ fg::Error fg::Parser::parseAnimations(internal::JsonArray& animationsJson, Asset
 		// Both are required and need at least one element.
 		if (animation.channels.empty() || animation.samplers.empty()) [[unlikely]]
 			return Error::InvalidGltf;
+
+		// Without the extension enabled, a pointer channel stays an unknown path.
+		if (!hasBit(config.extensions, Extensions::KHR_animation_pointer)) {
+			for (auto& channel : animation.channels) {
+				if (channel.path == AnimationPath::Pointer) {
+					channel.path = AnimationPath::Unknown;
+					channel.pointer.clear();
+				}
+			}
+		}
 	}
 
 	return Error::None;

@@ -73,7 +73,7 @@ struct fastgltf::Exporter::impl {
 	void setUserPointer(void* pointer) noexcept;
 
 	void writeAccessors(const Asset& asset, simdjson::builder::string_builder& builder);
-	void writeAnimations(const Asset& asset, simdjson::builder::string_builder& builder);
+	Error writeAnimations(const Asset& asset, simdjson::builder::string_builder& builder);
 	Error writeBuffers(const Asset& asset, simdjson::builder::string_builder& builder);
 	void writeBufferViews(const Asset& asset, simdjson::builder::string_builder& builder);
 	void writeCameras(const Asset& asset, simdjson::builder::string_builder& builder);
@@ -476,9 +476,9 @@ void fg::Exporter::impl::writeAccessors(const Asset& asset, simdjson::builder::s
 	}
 }
 
-void fg::Exporter::impl::writeAnimations(const Asset& asset, simdjson::builder::string_builder& builder) {
+fg::Error fg::Exporter::impl::writeAnimations(const Asset& asset, simdjson::builder::string_builder& builder) {
 	if (asset.animations.empty())
-		return;
+		return Error::None;
 
 	auto animations = scoped_array<"animations">(builder);
 
@@ -507,6 +507,8 @@ void fg::Exporter::impl::writeAnimations(const Asset& asset, simdjson::builder::
 
 					std::string_view path;
 					switch (ci->path) {
+					case fg::AnimationPath::Unknown:
+						return Error::InvalidGltf;
 					case fg::AnimationPath::Translation:
 						path = "translation";
 						break;
@@ -519,8 +521,18 @@ void fg::Exporter::impl::writeAnimations(const Asset& asset, simdjson::builder::
 					case fg::AnimationPath::Weights:
 						path = "weights";
 						break;
+					case fg::AnimationPath::Pointer:
+						path = "pointer";
+						break;
 					}
 					builder.append_key_value<"path">(path);
+
+					if (ci->path == fg::AnimationPath::Pointer) {
+						builder.append_comma();
+						auto extensions_obj = scoped_object<"extensions">(builder);
+						auto pointer_obj = scoped_object<"KHR_animation_pointer">(builder);
+						builder.append_key_value<"pointer">(ci->pointer);
+					}
 				}
 			}
 		}
@@ -562,6 +574,7 @@ void fg::Exporter::impl::writeAnimations(const Asset& asset, simdjson::builder::
 			builder.append_key_value<"name">(it->name);
 		}
 	}
+	return Error::None;
 }
 
 fg::Error fg::Exporter::impl::writeBuffers(const Asset& asset, simdjson::builder::string_builder& builder) {
@@ -2491,7 +2504,8 @@ fg::Expected<std::string> fg::Exporter::impl::writeJson(const Asset &asset) {
 		}
 		if (!asset.animations.empty()) {
 			builder.append_comma();
-			writeAnimations(asset, builder);
+			if (const auto error = writeAnimations(asset, builder); error != Error::None) [[unlikely]]
+				return error;
 		}
 		if (!asset.buffers.empty()) {
 			builder.append_comma();

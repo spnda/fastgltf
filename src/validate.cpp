@@ -31,6 +31,17 @@
 namespace fg = fastgltf;
 
 namespace {
+	constexpr bool isNodeWeightsPointer(std::string_view pointer) noexcept {
+		constexpr std::string_view prefix = "/nodes/";
+		if (!pointer.starts_with(prefix))
+			return false;
+
+		pointer.remove_prefix(prefix.size());
+		const auto digits = pointer.find_first_not_of("0123456789");
+		return digits != 0 && digits != std::string_view::npos &&
+			(digits == 1 || pointer.front() != '0') && pointer.substr(digits) == "/weights";
+	}
+
 	std::size_t getLoadedOrDeclaredBufferSize(const fg::Buffer& buffer) {
 		const auto bytes = fg::internal::getLoadedBufferBytes(buffer.data);
 		return bytes ? bytes->size() : buffer.byteLength;
@@ -197,12 +208,16 @@ fg::Error fg::validate(const Asset& asset) {
 		if (animation.samplers.empty())
 			return Error::InvalidGltf;
 		for (const auto& channel : animation.channels) {
+			if (channel.path == AnimationPath::Pointer &&
+				(!isExtensionUsed(extensions::KHR_animation_pointer) || channel.nodeIndex || channel.pointer.empty()))
+				return Error::InvalidGltf;
+
 			if (channel.samplerIndex >= animation.samplers.size())
 				return Error::InvalidGltf;
 
 			const auto& sampler = animation.samplers[channel.samplerIndex];
 
-			if (sampler.inputAccessor >= asset.accessors.size())
+			if (sampler.inputAccessor >= asset.accessors.size() || sampler.outputAccessor >= asset.accessors.size())
 				return Error::InvalidGltf;
 
 			const auto& inputAccessor = asset.accessors[sampler.inputAccessor];
@@ -221,11 +236,10 @@ fg::Error fg::validate(const Asset& asset) {
 			if (inputAccessor.count == 0)
 				continue;
 
-			if (channel.path == AnimationPath::Weights)
-				continue; // TODO: For weights, the input count needs to be multiplied by the morph target count.
-
-			if (sampler.outputAccessor >= asset.accessors.size())
-				return Error::InvalidGltf;
+			// Whole weight arrays use one scalar per morph target for each key.
+			if (channel.path == AnimationPath::Weights ||
+				(channel.path == AnimationPath::Pointer && isNodeWeightsPointer(channel.pointer)))
+				continue;
 
 			const auto& outputAccessor = asset.accessors[sampler.outputAccessor];
 			if (outputAccessor.bufferViewIndex && asset.bufferViews[*outputAccessor.bufferViewIndex].meshoptCompression)
