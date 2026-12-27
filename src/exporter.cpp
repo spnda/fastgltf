@@ -969,6 +969,14 @@ void fg::Exporter::impl::writeLights(const Asset& asset, simdjson::builder::stri
 			builder.append_comma();
 			builder.append_key_value<"name">(it->name);
 		}
+
+		if (extrasWriteCallback != nullptr) {
+			auto extras = extrasWriteCallback(uabs(std::distance(asset.lights.begin(), it)), Category::Lights, userPointer);
+			if (extras.has_value()) {
+				builder.append_comma();
+				append_raw_key_value<"extras">(builder, *extras);
+			}
+		}
 	}
 }
 
@@ -1027,6 +1035,14 @@ void fg::Exporter::impl::writeImageBasedLights(const Asset& asset, simdjson::bui
 		if (!it->name.empty()) {
 			comma();
 			builder.append_key_value<"name">(it->name);
+		}
+
+		if (extrasWriteCallback != nullptr) {
+			auto extras = extrasWriteCallback(uabs(std::distance(asset.imageBasedLights.begin(), it)), Category::ImageBasedLights, userPointer);
+			if (extras.has_value()) {
+				comma();
+				append_raw_key_value<"extras">(builder, *extras);
+			}
 		}
 	}
 }

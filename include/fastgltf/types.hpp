@@ -278,6 +278,8 @@ namespace fastgltf {
 		PhysicsMaterials	= 1 << 15,
 		CollisionFilters	= 1 << 16,
 		PhysicsJoints		= 1 << 17,
+		Lights				= 1 << 18, // KHR_lights_punctual
+		ImageBasedLights	= 1 << 19, // EXT_lights_image_based
 
 		All = ~0u,
 
