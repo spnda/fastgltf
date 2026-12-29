@@ -950,22 +950,46 @@ FASTGLTF_EXPORT template <typename AssetType, typename Callback>
 requires std::same_as<std::remove_cvref_t<AssetType>, Asset>
 	  && std::is_invocable_v<Callback, fastgltf::Node&, const fastgltf::math::nmat4x4&>
 void iterateSceneNodes(AssetType&& asset, std::size_t sceneIndex, math::nmat4x4 initial, Callback callback) {
+	if (sceneIndex >= asset.scenes.size()) {
+		return;
+	}
 	auto& scene = asset.scenes[sceneIndex];
 
-	auto function = [&](std::size_t nodeIndex, math::nmat4x4 nodeMatrix, auto& self) -> void {
-		assert(asset.nodes.size() > nodeIndex);
-		auto& node = asset.nodes[nodeIndex];
-		nodeMatrix = getTransformMatrix(node, nodeMatrix);
-
-		std::invoke(callback, node, std::as_const(nodeMatrix));
-
-		for (auto& child : node.children) {
-			self(child, nodeMatrix, self);
-		}
+	// Iterative traversal: invalid indices are skipped and cycles/deep
+	// hierarchies cannot overflow the call stack. Nodes on the current
+	// path are tracked so a cyclic child reference is not followed again,
+	// while a node shared by disjoint branches is still visited per branch.
+	struct Frame {
+		std::size_t nodeIndex;
+		math::nmat4x4 matrix;
+		bool exit;
 	};
-
-	for (auto& sceneNode : scene.nodeIndices) {
-		function(sceneNode, initial, function);
+	std::vector<char> onPath(asset.nodes.size(), 0);
+	std::vector<Frame> stack;
+	for (auto it = scene.nodeIndices.rbegin(); it != scene.nodeIndices.rend(); ++it) {
+		stack.push_back({ *it, initial, false });
+	}
+	while (!stack.empty()) {
+		const auto frame = stack.back();
+		stack.pop_back();
+		if (frame.nodeIndex >= asset.nodes.size()) {
+			continue;
+		}
+		if (frame.exit) {
+			onPath[frame.nodeIndex] = 0;
+			continue;
+		}
+		if (onPath[frame.nodeIndex]) {
+			continue;
+		}
+		auto& node = asset.nodes[frame.nodeIndex];
+		const auto nodeMatrix = getTransformMatrix(node, frame.matrix);
+		onPath[frame.nodeIndex] = 1;
+		stack.push_back({ frame.nodeIndex, nodeMatrix, true });
+		std::invoke(callback, node, std::as_const(nodeMatrix));
+		for (auto it = node.children.rbegin(); it != node.children.rend(); ++it) {
+			stack.push_back({ *it, nodeMatrix, false });
+		}
 	}
 }
 

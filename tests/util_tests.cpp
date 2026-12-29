@@ -44,3 +44,23 @@ TEST_CASE("Verify uabs functionality", "[util-tests]") {
 	REQUIRE(fastgltf::uabs(std::numeric_limits<int>::min() + 1) == 2147483647);
 	REQUIRE(fastgltf::uabs(std::numeric_limits<int>::max()) == 2147483647);
 }
+
+#include <fastgltf/tools.hpp>
+
+TEST_CASE("iterateSceneNodes skips invalid indices and cycles", "[util-tests]") {
+	fastgltf::Asset asset;
+	asset.nodes.resize(2);
+	asset.nodes[0].children = { 1, 9999 };
+	asset.nodes[1].children = { 0 };
+	asset.scenes.resize(1);
+	asset.scenes[0].nodeIndices = { 0, 9999 };
+
+	std::size_t visited = 0;
+	auto count = [&](fastgltf::Node&, const fastgltf::math::nmat4x4&) { ++visited; };
+	fastgltf::iterateSceneNodes(asset, 0, fastgltf::math::nmat4x4(), count);
+	REQUIRE(visited == 2);
+
+	visited = 0;
+	fastgltf::iterateSceneNodes(asset, 9999, fastgltf::math::nmat4x4(), count);
+	REQUIRE(visited == 0);
+}
