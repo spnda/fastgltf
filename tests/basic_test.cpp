@@ -1233,3 +1233,57 @@ TEST_CASE("Validate node.children bounds and hierarchy", "[gltf-loader]") {
 	REQUIRE(asset.error() == Error::None);
 	CHECK(validate(asset.get()) == expected);
 }
+
+TEST_CASE("Validate extension lists and animation channel targets", "[gltf-loader]") {
+	using namespace fastgltf;
+
+	SECTION("required extension missing from extensionsUsed is rejected") {
+		Asset asset;
+		asset.extensionsUsed = { "KHR_materials_unlit" };
+		asset.extensionsRequired = { "KHR_materials_unlit", "KHR_lights_punctual" };
+		CHECK(validate(asset) == Error::InvalidGltf);
+	}
+	SECTION("large extension lists validate") {
+		Asset asset;
+		for (std::size_t i = 0; i < 20000; ++i) {
+			asset.extensionsUsed.push_back("EXT_example_" + std::to_string(i));
+			asset.extensionsRequired.push_back("EXT_example_" + std::to_string(i));
+		}
+		CHECK(validate(asset) == Error::None);
+	}
+	SECTION("duplicate animation channel target is rejected, distinct paths are not") {
+		Asset asset;
+		asset.nodes.emplace_back();
+		asset.accessors.push_back(Accessor {
+			.count = 1,
+			.type = AccessorType::Scalar,
+			.componentType = ComponentType::Float,
+		});
+		asset.accessors.push_back(Accessor {
+			.count = 1,
+			.type = AccessorType::Scalar,
+			.componentType = ComponentType::Float,
+		});
+		Animation animation;
+		animation.samplers.push_back(AnimationSampler { .inputAccessor = 0, .outputAccessor = 1 });
+		animation.channels.push_back(AnimationChannel {
+			.samplerIndex = 0,
+			.nodeIndex = 0,
+			.path = AnimationPath::Translation,
+		});
+		animation.channels.push_back(AnimationChannel {
+			.samplerIndex = 0,
+			.nodeIndex = 0,
+			.path = AnimationPath::Rotation,
+		});
+		asset.animations.push_back(animation);
+		CHECK(validate(asset) == Error::None);
+
+		asset.animations.front().channels.push_back(AnimationChannel {
+			.samplerIndex = 0,
+			.nodeIndex = 0,
+			.path = AnimationPath::Translation,
+		});
+		CHECK(validate(asset) == Error::InvalidGltf);
+	}
+}
