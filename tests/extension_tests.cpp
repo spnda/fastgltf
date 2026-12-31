@@ -1138,11 +1138,22 @@ TEST_CASE("KHR_gaussian_splatting: explicit projection and sortingMethod", "[glt
 	REQUIRE(asset.error() == fastgltf::Error::None);
 	REQUIRE(fastgltf::validate(asset.get()) == fastgltf::Error::None);
 
-	const auto& primitive = asset->meshes.front().primitives.front();
-	REQUIRE(primitive.gaussianSplatting.has_value());
-	CHECK(primitive.gaussianSplatting->colorSpace == fastgltf::ColorSpace::lin_rec709_display);
-	CHECK(primitive.gaussianSplatting->projection == fastgltf::Projection::Perspective);
-	CHECK(primitive.gaussianSplatting->sortingMethod == fastgltf::SortingMethod::CameraDistance);
+	const auto check = [](const fastgltf::Asset& asset) {
+		const auto& primitive = asset.meshes.front().primitives.front();
+		REQUIRE(primitive.gaussianSplatting.has_value());
+		CHECK(primitive.gaussianSplatting->colorSpace == fastgltf::ColorSpace::lin_rec709_display);
+		CHECK(primitive.gaussianSplatting->projection == fastgltf::Projection::Perspective);
+		CHECK(primitive.gaussianSplatting->sortingMethod == fastgltf::SortingMethod::CameraDistance);
+	};
+	check(asset.get());
+
+	fastgltf::Exporter exporter;
+	auto exported = exporter.writeGltfJson(asset.get());
+	REQUIRE(exported.error() == fastgltf::Error::None);
+	auto exportedData = fastgltf::GltfDataString(std::move(exported.get().output));
+	auto reparsed = parser.loadGltfJson(exportedData, {});
+	REQUIRE(reparsed.error() == fastgltf::Error::None);
+	check(reparsed.get());
 }
 
 TEST_CASE("KHR_gaussian_splatting: missing required field is rejected", "[gltf-loader]") {
