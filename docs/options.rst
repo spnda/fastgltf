@@ -39,21 +39,21 @@ Therefore, this option should be used with caution and issues are likely.
 
 To build and run the tests and benchmarks you need to set this ``BOOL`` option to ``YES``.
 When this option is set, the ``fastgltf_tests`` target will be configured.
-The tests target depends on various dependencies, which will need to be downloaded before configuring CMake using ``fetch_test_deps.py``.
+The tests target depends on various dependencies, which CMake downloads while configuring.
 
 
 ``FASTGLTF_ENABLE_EXAMPLES``
 ----------------------------
 
-To build and run the examples you need to this ``BOOL`` option to ``YES``.
+To build and run the examples you need to set this ``BOOL`` option to ``YES``.
 When this option is set, all targets from examples will be configured.
-The CMake targets depend on various dependencies, which will need to be downloaded before configuring CMake using ``fetch_test_deps.py``.
+The CMake targets depend on various dependencies, which CMake downloads while configuring.
 
 
 ``FASTGLTF_ENABLE_DOCS``
 ------------------------
 
-.. _doxygen: https://https://www.doxygen.nl/
+.. _doxygen: https://www.doxygen.nl/
 .. _sphinx: https://github.com/sphinx-doc/sphinx
 .. _breathe: https://github.com/breathe-doc/breathe
 
@@ -67,7 +67,7 @@ Setting this to ``YES`` requires `Doxygen`_, `Sphinx`_ and `breathe`_ to be inst
 .. _corrosion: https://github.com/corrosion-rs/corrosion/
 .. _gltf-rs: https://github.com/gltf-rs/gltf
 
-When this ``BOOL`` option is set to ``YES`` fastgltf will use `corrosion`_, which is downloaded using ``fetch_test_deps.py``,
+When this ``BOOL`` option is set to ``YES`` fastgltf will use `corrosion`_, which CMake downloads while configuring,
 to link against the `gltf-rs`_ Rust library for comparison within the benchmarks.
 Note that this option has no effect when ``FASTGLTF_ENABLE_TESTS`` is set to ``NO``.
 

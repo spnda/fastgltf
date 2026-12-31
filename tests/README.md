@@ -6,9 +6,9 @@ and other tools functionality. The tests are written in C++17 using the
 
 ## Required files
 
-The tests use various real-world assets from the  [glTF-Sample-Models](https://github.com/KhronosGroup/glTF-Sample-Models/)
+The tests use various real-world assets from the  [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets/)
 repository to test if the parser correctly maps data to the structs. The tests
-expect a copy of the aforementioned repository to be in the `tests/gltf/glTF-Sample-Models`
+expect a copy of the aforementioned repository to be in the `tests/gltf/glTF-Sample-Assets`
 folder. This can be a simple clone or a symlink to another copy you have locally.
 
 The tests for KHR_implicit_shapes and KHR_physics_rigid_body use various assets from the
