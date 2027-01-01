@@ -24,6 +24,8 @@
  * OTHER DEALINGS IN THE SOFTWARE.
  */
 
+#include <unordered_set>
+
 #include <fastgltf/core.hpp>
 #include <fastgltf/tools.hpp>
 #include <fastgltf/types.hpp>
@@ -74,15 +76,19 @@ namespace {
 } // namespace
 
 fg::Error fg::validate(const Asset& asset) {
-	auto isExtensionRequired = [&used = asset.extensionsRequired](const std::string_view extension) {
-		return std::ranges::any_of(used, [&](auto& arg) {
-			return arg == extension;
-		});
+	// Both lists come straight from the input file and can be arbitrarily long, and the
+	// membership checks below run once per material/node/texture/... as well as once per
+	// required extension. Index them once so validation stays linear in the input size
+	// instead of quadratic (extensionsRequired x extensionsUsed, materials x extensionsUsed).
+	const std::unordered_set<std::string_view> requiredExtensions(
+		asset.extensionsRequired.begin(), asset.extensionsRequired.end());
+	const std::unordered_set<std::string_view> usedExtensions(
+		asset.extensionsUsed.begin(), asset.extensionsUsed.end());
+	auto isExtensionRequired = [&](const std::string_view extension) {
+		return requiredExtensions.contains(extension);
 	};
-	auto isExtensionUsed = [&used = asset.extensionsUsed](const std::string_view extension) {
-		return std::ranges::any_of(used, [&](auto& arg) {
-			return arg == extension;
-		});
+	auto isExtensionUsed = [&](const std::string_view extension) {
+		return usedExtensions.contains(extension);
 	};
 
 	// From the spec: extensionsRequired is a subset of extensionsUsed. All values in extensionsRequired MUST also exist in extensionsUsed.
@@ -90,12 +96,7 @@ fg::Error fg::validate(const Asset& asset) {
 		return Error::InvalidGltf;
 	}
 	for (const auto& required : asset.extensionsRequired) {
-		bool found = false;
-		for (const auto& used : asset.extensionsUsed) {
-			if (required == used)
-				found = true;
-		}
-		if (!found)
+		if (!usedExtensions.contains(required))
 			return Error::InvalidGltf;
 	}
 
@@ -194,15 +195,23 @@ fg::Error fg::validate(const Asset& asset) {
 	for (const auto& animation : asset.animations) {
 		if (animation.channels.empty())
 			return Error::InvalidGltf;
-		for (const auto& channel1 : animation.channels) {
-			if (!channel1.nodeIndex.has_value())
-				continue;
-			for (const auto& channel2 : animation.channels) {
-				if (&channel1 == &channel2)
-					continue;
-				if (channel1.nodeIndex == channel2.nodeIndex && channel1.path == channel2.path)
-					return Error::InvalidGltf;
+		// No two channels may target the same node and path. A hash set keeps this
+		// linear; the previous pairwise scan was quadratic in the channel count, which
+		// is attacker-controlled.
+		struct ChannelTargetHash {
+			size_t operator()(const std::pair<std::size_t, AnimationPath>& target) const noexcept {
+				return std::hash<std::size_t> {}(target.first * 31 +
+					static_cast<std::size_t>(target.second));
 			}
+		};
+		std::unordered_set<std::pair<std::size_t, AnimationPath>, ChannelTargetHash>
+			seenChannelTargets;
+		seenChannelTargets.reserve(animation.channels.size());
+		for (const auto& channel : animation.channels) {
+			if (!channel.nodeIndex.has_value())
+				continue;
+			if (!seenChannelTargets.emplace(*channel.nodeIndex, channel.path).second)
+				return Error::InvalidGltf;
 		}
 
 		if (animation.samplers.empty())
