@@ -1613,6 +1613,7 @@ void fg::Exporter::impl::writeMeshes(const Asset& asset, simdjson::builder::stri
 
 					auto& gaussianSplatting = *itp->gaussianSplatting;
 					builder.append_key_value<"kernel">("ellipse");
+					builder.append_comma();
 					builder.append_key_value<"colorSpace">([&] {
 						switch (gaussianSplatting.colorSpace) {
 							using enum ColorSpace;
