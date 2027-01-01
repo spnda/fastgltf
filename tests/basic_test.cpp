@@ -150,6 +150,35 @@ TEST_CASE("Scenes without nodes keep their indices", "[gltf-loader]") {
 	CHECK(asset->defaultScene == 2U);
 }
 
+TEST_CASE("Asset extras and extensions are kept as raw JSON", "[gltf-loader]") {
+	constexpr std::string_view json = R"({"asset":{"version":"2.0","extensions":{"VENDOR_meta":{"id":7}},"extras":{"author":"a","tags":[1,2]}}})";
+	auto data = fastgltf::GltfDataString(json);
+	fastgltf::Parser parser;
+	auto asset = parser.loadGltfJson(data, {});
+	REQUIRE(asset.error() == fastgltf::Error::None);
+	CHECK(asset->assetInfo.extensions == R"({"VENDOR_meta":{"id":7}})");
+	CHECK(asset->assetInfo.extras == R"({"author":"a","tags":[1,2]})");
+
+	fastgltf::Exporter exporter;
+	auto exported = exporter.writeGltfJson(asset.get());
+	REQUIRE(exported.error() == fastgltf::Error::None);
+	auto exportedData = fastgltf::GltfDataString(std::move(exported.get().output));
+	auto reparsed = parser.loadGltfJson(exportedData, {});
+	REQUIRE(reparsed.error() == fastgltf::Error::None);
+	CHECK(reparsed->assetInfo.extensions == asset->assetInfo.extensions);
+	CHECK(reparsed->assetInfo.extras == asset->assetInfo.extras);
+
+	asset->assetInfo.extensions.clear();
+	asset->assetInfo.extras.clear();
+	auto cleared = exporter.writeGltfJson(asset.get());
+	REQUIRE(cleared.error() == fastgltf::Error::None);
+	auto clearedData = fastgltf::GltfDataString(std::move(cleared.get().output));
+	auto clearedAsset = parser.loadGltfJson(clearedData, {});
+	REQUIRE(clearedAsset.error() == fastgltf::Error::None);
+	CHECK(clearedAsset->assetInfo.extensions.empty());
+	CHECK(clearedAsset->assetInfo.extras.empty());
+}
+
 TEST_CASE("Component type tests", "[gltf-loader]") {
 	using namespace fastgltf;
 
